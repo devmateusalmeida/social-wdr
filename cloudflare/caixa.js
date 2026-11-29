@@ -29,6 +29,7 @@ const REPOSITORIO = "devmateusalmeida/social-wdr"; // trocar quando passar pra c
 const GUARDAR_LIDAS = 24 * 3600; // segundos: o descobrir ainda vê o que o robô já leu
 const AVISAR = [1874038076]; // quem recebe o áudio do mês no privado (ensaio: só o Mateus)
 const AUDIO_MAX = 20 * 1024 * 1024; // o Telegram só deixa o bot baixar até 20 MB
+const NOTA_MAX = 600; // texto escrito por post (28/11), o mesmo limite da página
 // Quem aprova cada cliente (o mesmo aprovacao.json do robô), lido pelo cliqueDoMes (21/11). Só funciona
 // com o repositório público: quando ficar privado, os botões mz/mo respondem "tenta de novo" até a lista
 // passar pra uma variável do Worker ou pra VPS.
@@ -39,7 +40,15 @@ export default {
   async fetch(pedido, env, ctx) {
     const url = new URL(pedido.url);
     try {
-      if (pedido.method === "OPTIONS" && ["/audio", "/confirmar", "/estado"].includes(url.pathname)) return new Response(null, { status: 204, headers: CORS });
+      if (pedido.method === "OPTIONS" && ["/audio", "/confirmar", "/estado", "/caixinha", "/caixinha/estado"].includes(url.pathname)) return new Response(null, { status: 204, headers: CORS });
+      // caixinha do cliente (28/11): página fixa por cliente, ver a seção "Caixinha" no fim
+      if (pedido.method === "POST" && url.pathname === "/caixinha") return await receberCaixinha(pedido, env);
+      if (pedido.method === "GET" && url.pathname === "/caixinha/estado") return await estadoCaixinha(env, url);
+      if (pedido.method === "GET" && url.pathname === "/caixinha/novos") return await novosCaixinha(pedido, env);
+      if (pedido.method === "POST" && url.pathname === "/caixinha/lido") return await lidoCaixinha(pedido, env);
+      if (pedido.method === "POST" && url.pathname === "/caixinha/marcar") return await marcarCaixinha(pedido, env);
+      if (pedido.method === "POST" && url.pathname === "/caixinha/config") return await configCaixinha(pedido, env);
+      if (pedido.method === "GET" && url.pathname === "/caixinha/config") return await verConfigCaixinha(pedido, env, url);
       if (pedido.method === "GET" && url.pathname === "/estado") return await estadoDoMes(pedido, env, url);
       if (pedido.method === "POST" && url.pathname === "/estado") return await gravarEstado(pedido, env);
       if (pedido.method === "POST" && url.pathname === "/confirmar") return await receberConfirmacao(pedido, env);
@@ -73,6 +82,7 @@ async function doTelegram(pedido, env, ctx) {
   const dadosClique = novidade.callback_query && String(novidade.callback_query.data || "");
   if (/^m[zo]\|/.test(dadosClique)) return await cliqueDoMes(novidade.callback_query, env);
   if (/^rf\|/.test(dadosClique)) return await cliqueRefacao(novidade.callback_query, env);
+  if (/^c[xs]\|/.test(dadosClique)) return await cliqueCaixinha(novidade.callback_query, env);
   await preparar(env);
   // a mesma novidade entregue duas vezes fica uma só (o número é a chave)
   await env.BANCO.prepare("INSERT OR IGNORE INTO caixa (id, recebido, dados) VALUES (?, ?, ?)")
@@ -188,14 +198,37 @@ async function receberAudio(pedido, env) {
   // fluxo novo (22/11): mês aberto pelo mes.py. Sem linha em meses é a página antiga do aloe (18/11), que segue igual.
   const m = await lerMes(env, cliente, mes);
   if (!m && papel === "w") return respostaPagina({ erro: "mês não aberto" }, 404);
+  // envio (28/11): um id por pacote, o mesmo no "Tentar de novo". Já recebido: devolve o estado e não repete nada.
+  const envio = String(form.get("envio") || "");
+  if (envio && !/^[A-Za-z0-9.-]{8,64}$/.test(envio)) return respostaPagina({ erro: "pedido errado" }, 400);
+  if (envio) {
+    await prepararAudios(env);
+    const ja = await env.BANCO.prepare("SELECT id FROM audios WHERE envio = ?").bind(envio).first();
+    if (ja) return respostaPagina({ ok: true, ja: true, estado: m ? publico(m, papel) : undefined });
+  }
   if (m && !podeAgir(m, papel)) return respostaPagina({ erro: "fora de hora", estado: publico(m, papel) }, 409);
+  // texto escrito no post (28/11, pedido do William): vem junto do áudio ou sozinho
+  let notas = [];
+  if (form.get("notas")) {
+    try { notas = JSON.parse(String(form.get("notas"))); } catch { notas = null; }
+    if (!Array.isArray(notas) || notas.length > 60 || !notas.every((n) => n && /^\d{4}-\d{2}-\d{2}$/.test(String(n.post || ""))
+      && typeof n.texto === "string")) return respostaPagina({ erro: "texto errado" }, 400);
+    // o texto vai pro resumo do Claude dentro de <falas>: a tag não pode vir de fora
+    notas = notas.map((n) => ({ post: n.post, texto: n.texto.replace(/<\/?\s*falas\s*>/gi, "").trim().slice(0, NOTA_MAX) }))
+      .filter((n) => n.texto);
+  }
+  // aba velha: texto escrito numa rodada que já passou era sobre outra versão dos posts
+  if (m && notas.length && Number(form.get("rodada")) !== m.rodada) {
+    return respostaPagina({ erro: "a página mudou", estado: publico(m, papel) }, 409);
+  }
   const audio = form.get("audio");
-  if (!audio || typeof audio === "string" || !audio.size) return respostaPagina({ erro: "sem áudio" }, 400);
-  if (audio.size > AUDIO_MAX) return respostaPagina({ erro: "áudio grande demais" }, 413);
+  const temAudio = !!audio && typeof audio !== "string" && audio.size > 0;
+  if (!temAudio && !notas.length) return respostaPagina({ erro: "sem áudio" }, 400);
+  if (temAudio && audio.size > AUDIO_MAX) return respostaPagina({ erro: "áudio grande demais" }, 413);
   let marcas;
   try { marcas = JSON.parse(String(form.get("marcas") || "[]")); } catch { marcas = null; }
   if (!Array.isArray(marcas) || marcas.length > 1000) return respostaPagina({ erro: "marcas erradas" }, 400);
-  const duracao = Number(form.get("duracao")) || 0;
+  const duracao = temAudio ? Number(form.get("duracao")) || 0 : 0;
 
   // linha do tempo legível pra mensagem
   const linhas = [];
@@ -204,30 +237,50 @@ async function receberAudio(pedido, env) {
     if (b.t - a.t < 0.8) continue;
     linhas.push(mmss(a.t) + " a " + mmss(b.t) + "  " + String(a.nome || "").slice(0, 80));
   }
-  const tipo = audio.type || "audio/webm";
+  const tipo = temAudio ? audio.type || "audio/webm" : "";
   const ext = tipo.includes("mp4") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm";
   const aviso = await avisoDoPc(env).catch(() => "");
   const quem = m ? (papel === "w" ? " (do William)" : " (do cliente)") : "";
-  const texto = aviso + `Áudio do mês${quem}: ${cliente}, ${mes} (${mmss(duracao)})\n\n` + linhas.join("\n");
+  const escrito = notas.map((n) => n.post.slice(8, 10) + "/" + n.post.slice(5, 7) + ": " + n.texto).join("\n");
+  const texto = aviso + (temAudio
+    ? `Áudio do mês${quem}: ${cliente}, ${mes} (${mmss(duracao)})\n\n` + linhas.join("\n")
+    : `Texto do mês${quem}: ${cliente}, ${mes}`);
 
   let arquivo = "";
   for (const chat of AVISAR) {
-    const envio = new FormData();
-    envio.append("chat_id", String(chat));
-    envio.append("document", new File([audio], `${cliente}-${mes}.${ext}`, { type: tipo }));
-    envio.append("caption", texto.slice(0, 1000));
-    const r = await fetch(`https://api.telegram.org/bot${env.TOKEN_BOT}/sendDocument`, { method: "POST", body: envio });
-    const j = await r.json();
-    if (!j.ok) {
-      console.log("Telegram recusou o áudio: " + JSON.stringify(j).slice(0, 300));
+    let j;
+    if (temAudio) {
+      const corpo = new FormData();
+      corpo.append("chat_id", String(chat));
+      corpo.append("document", new File([audio], `${cliente}-${mes}.${ext}`, { type: tipo }));
+      corpo.append("caption", texto.slice(0, 1000));
+      j = await (await fetch(`https://api.telegram.org/bot${env.TOKEN_BOT}/sendDocument`, { method: "POST", body: corpo })).json();
+      if (j.ok) arquivo = arquivo || j.result.document.file_id;
+    }
+    // o escrito vai numa mensagem própria (a legenda do arquivo tem limite de 1000 letras)
+    if ((!temAudio || j.ok) && escrito) {
+      j = await (await fetch(`https://api.telegram.org/bot${env.TOKEN_BOT}/sendMessage`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chat, text: ((temAudio ? "Escrito junto do áudio:\n\n" : texto + "\n\n") + escrito).slice(0, 4000) }),
+      })).json();
+    }
+    if (!j || !j.ok) {
+      console.log("Telegram recusou o envio: " + JSON.stringify(j).slice(0, 300));
       return respostaPagina({ erro: "não consegui entregar" }, 502);
     }
-    arquivo = arquivo || j.result.document.file_id;
   }
 
   await prepararAudios(env);
-  const novo = await env.BANCO.prepare("INSERT INTO audios (recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(agora(), cliente, mes, duracao, JSON.stringify(marcas), arquivo, tipo, papel).run();
+  let novo;
+  try {
+    novo = await env.BANCO.prepare("INSERT INTO audios (recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel, notas, envio) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(agora(), cliente, mes, duracao, JSON.stringify(marcas), arquivo, tipo, papel, JSON.stringify(notas), envio || null).run();
+  } catch (e) {
+    // dois toques ao mesmo tempo com o mesmo envio: o índice único segura o segundo
+    if (envio && /UNIQUE/i.test(String(e))) return respostaPagina({ ok: true, ja: true, estado: m ? publico(await lerMes(env, cliente, mes), papel) : undefined });
+    throw e;
+  }
   if (!m) return respostaPagina({ ok: true });
   // a página passa a mostrar "Ouvindo seu áudio..." até o PC gravar a lista ou a pergunta.
   // anterior: o PC precisa saber se a lista desta rodada ainda estava aberta (áudio novo soma com ela).
@@ -282,8 +335,8 @@ async function listarAudios(pedido, env) {
   if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
   await prepararAudios(env);
   const { results } = await env.BANCO.prepare(
-    "SELECT id, recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel FROM audios WHERE lido = 0 ORDER BY id LIMIT 20").all();
-  return Response.json(results.map((r) => ({ ...r, marcas: JSON.parse(r.marcas) })));
+    "SELECT id, recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel, notas FROM audios WHERE lido = 0 ORDER BY id LIMIT 20").all();
+  return Response.json(results.map((r) => ({ ...r, marcas: JSON.parse(r.marcas), notas: JSON.parse(r.notas || "[]") })));
 }
 
 async function audioLido(pedido, env) {
@@ -301,6 +354,10 @@ async function prepararAudios(env) {
     "lido INTEGER NOT NULL DEFAULT 0)").run();
   // papel (22/11): quem gravou, "c" cliente ou "w" William. Acrescenta uma vez (dá erro se já existe).
   try { await env.BANCO.prepare("ALTER TABLE audios ADD COLUMN papel TEXT NOT NULL DEFAULT 'c'").run(); } catch (e) { /* já existe */ }
+  // notas (28/11): texto escrito por post, JSON [{post, texto}]; envio: id do pacote, contra toque duplo
+  try { await env.BANCO.prepare("ALTER TABLE audios ADD COLUMN notas TEXT NOT NULL DEFAULT '[]'").run(); } catch (e) { /* já existe */ }
+  try { await env.BANCO.prepare("ALTER TABLE audios ADD COLUMN envio TEXT").run(); } catch (e) { /* já existe */ }
+  await env.BANCO.prepare("CREATE UNIQUE INDEX IF NOT EXISTS audios_envio ON audios (envio)").run();
 }
 
 // Respostas da página (confirmações e botões da pergunta) que o script do PC ainda não leu.
@@ -424,7 +481,7 @@ async function cliqueDoMes(clique, env) {
 // Etapas: gravar, ouvindo (áudio chegou), pergunta (fala vaga), processando (respondeu a pergunta, o PC
 // decide), lista (Entendi assim), ajustando (Mateus refazendo), versoes (Ajustes prontos), fechado.
 const CAMPOS_MES = ["fase", "etapa", "rodada", "ajustes", "vagos", "frase", "outros", "trocas", "antes", "anterior",
-  "nome", "mes_nome", "william", "whatsapp", "link_william", "fechado_em", "total"];
+  "nome", "mes_nome", "william", "whatsapp", "link_william", "fechado_em", "total", "link_cliente"];
 const JSON_MES = { ajustes: "[]", vagos: "[]", trocas: "{}", antes: "{}", anterior: "{}" };
 const FASES = ["william", "cliente", "fechado"];
 const ETAPAS_MES = ["gravar", "ouvindo", "pergunta", "processando", "lista", "ajustando", "versoes", "fechado"];
@@ -437,6 +494,8 @@ async function prepararMeses(env) {
     "outros INTEGER NOT NULL DEFAULT 0, trocas TEXT NOT NULL DEFAULT '{}', antes TEXT NOT NULL DEFAULT '{}', " +
     "anterior TEXT NOT NULL DEFAULT '{}', nome TEXT, mes_nome TEXT, william TEXT, whatsapp TEXT, link_william TEXT, " +
     "fechado_em INTEGER, total INTEGER, atualizado INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (cliente, mes))").run();
+  // link_cliente (28/11): a caixinha mostra "Dezembro espera tua aprovação" com o botão pro link do mês
+  try { await env.BANCO.prepare("ALTER TABLE meses ADD COLUMN link_cliente TEXT").run(); } catch (e) { /* já existe */ }
 }
 
 async function lerMes(env, cliente, mes) {
@@ -493,7 +552,15 @@ async function estadoDoMes(pedido, env, url) {
   const papel = papelDe(url.searchParams.get("papel"));
   if (!confere(url.searchParams.get("chave") || "", await chaveDaPagina(env, cliente, mes, papel))) return respostaPagina({ erro: "não" }, 401);
   const m = await lerMes(env, cliente, mes);
-  return m ? respostaPagina(publico(m, papel)) : respostaPagina({ fase: "sem" }, 404);
+  if (!m) return respostaPagina({ fase: "sem" }, 404);
+  const e = publico(m, papel);
+  // mês aprovado (28/11): a tela de aprovado pergunta "e pro mês que vem?" e oferece a caixinha do cliente
+  if (papel === "c" && m.fase === "fechado") {
+    const cx = await lerCaixinha(env, cliente).catch(() => null);
+    if (cx && cx.pagina) e.caixinha = cx.pagina + "#c=" + await chaveCaixinha(env, cliente, cx.versao);
+    else if (cx) e.caixinha = "";
+  }
+  return respostaPagina(e);
 }
 
 // POST /estado (só o PC): {cliente, mes, ...campos, se?: {etapa, rodada}, apagar?: true}
@@ -678,4 +745,334 @@ async function telegram(env, metodo, corpo) {
   const j = await r.json();
   if (!j.ok) console.log(metodo + " falhou: " + JSON.stringify(j).slice(0, 200));
   return j;
+}
+
+// ---------- Caixinha do cliente (28/11) ----------
+// Página fixa por cliente (social-wdr/caixinha/<pasta>/#c=<chave>), com a marca do William, fixada no WhatsApp
+// do cliente. Ele manda a qualquer hora texto, áudio, foto e link, e responde "pra quando é isso?". O que chega
+// entra direto (sem o William filtrar): o PC (sistema/caixinha.py) separa em gavetas e devolve o estado de cada
+// envio, que a página mostra em "O que você já mandou". "Pra logo" vai pro William na hora daqui mesmo, sem
+// depender do PC, com os botões Fazer post extra / Eu falo com ele / Não precisa (cx|<envio>|f|e|n). O botão
+// Segurar post (cs|<envio>|<AAAA-MM-DD>) é mandado pelo PC quando o cliente pede mudança em post já aprovado.
+// Chave da página: HMAC de "cliente|caixinha|<versao>"; caixinha.py trocar-link sobe a versão e o link velho morre.
+// Desenho e usos tortos: caixinha/desenho.md. Teste: node sistema/teste_caixinha.mjs
+const CX_PRAZOS = ["logo", "mes", "ideia"];
+const CX_ESTADOS = ["recebido", "guardado", "virou", "avisado", "precisa", "parada", "sem_som", "registro", "pro_mes"];
+const CX_TEXTO_MAX = 2000;
+const CX_FOTOS_MAX = 10;
+const CX_FOTO_MAX = 15 * 1024 * 1024;
+const CX_POR_DIA = 30; // teto por cliente: link vazado ou dedo nervoso não enche o Telegram
+const CX_ESCOLHAS = {
+  f: ["vai fazer um post extra", "avisado", "O William vai fazer um post com isso."],
+  e: ["vai falar com o cliente", "avisado", "O William vai falar com você."],
+  n: ["disse que não precisa de post agora", "recebido", ""],
+};
+
+async function prepararCaixinha(env) {
+  await env.BANCO.prepare("CREATE TABLE IF NOT EXISTS caixinhas (cliente TEXT PRIMARY KEY, nome TEXT, william TEXT, " +
+    "versao INTEGER NOT NULL DEFAULT 1, atualizado INTEGER NOT NULL DEFAULT 0)").run();
+  // pagina: endereço da página (sem a chave), pra tela de aprovado do mês abrir a caixinha
+  try { await env.BANCO.prepare("ALTER TABLE caixinhas ADD COLUMN pagina TEXT").run(); } catch (e) { /* já existe */ }
+  await env.BANCO.prepare("CREATE TABLE IF NOT EXISTS cx_envios (id INTEGER PRIMARY KEY AUTOINCREMENT, envio TEXT NOT NULL UNIQUE, " +
+    "recebido INTEGER NOT NULL, cliente TEXT NOT NULL, quem TEXT, prazo TEXT NOT NULL, sugestao TEXT, origem TEXT, " +
+    "resposta_de INTEGER, texto TEXT, audio TEXT, tipo TEXT, duracao REAL, fotos TEXT NOT NULL DEFAULT '[]', " +
+    "lido INTEGER NOT NULL DEFAULT 0, escolha TEXT, escolha_em INTEGER, escolha_lida INTEGER NOT NULL DEFAULT 1, " +
+    "estado TEXT NOT NULL DEFAULT 'recebido', detalhe TEXT, pedido TEXT, resumo TEXT, atualizado INTEGER NOT NULL DEFAULT 0)").run();
+}
+
+async function chaveCaixinha(env, cliente, versao) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CHAVE_CAIXA),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const assinatura = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(cliente + "|caixinha|" + versao));
+  return [...new Uint8Array(assinatura)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+async function lerCaixinha(env, cliente) {
+  await prepararCaixinha(env);
+  return await env.BANCO.prepare("SELECT * FROM caixinhas WHERE cliente = ?").bind(cliente).first();
+}
+
+// quem pode mandar: a página da caixinha (chave da versão de agora) ou a tela de aprovado da página do mês
+// (chave do mês, papel cliente, só com o mês fechado: a pergunta "e pro mês que vem?")
+async function quemMandaCaixinha(env, form, cliente) {
+  const cx = await lerCaixinha(env, cliente);
+  if (!cx) return { erro: "caixinha não existe", status: 404 };
+  const chave = String(form.get("chave") || "");
+  const mes = String(form.get("mes") || "");
+  if (mes) {
+    if (!/^\d{4}-\d{2}$/.test(mes) || !confere(chave, await chaveDaPagina(env, cliente, mes, "c"))) return { erro: "não", status: 401 };
+    const m = await lerMes(env, cliente, mes);
+    if (!m || m.fase !== "fechado") return { erro: "fora de hora", status: 409 };
+    return { cx, origem: "aprovado:" + mes };
+  }
+  if (!confere(chave, await chaveCaixinha(env, cliente, cx.versao))) return { erro: "não", status: 401 };
+  return { cx, origem: "caixinha" };
+}
+
+const cxPrevia = (r) => {
+  const partes = [];
+  if (r.texto) partes.push(r.texto.length > 90 ? r.texto.slice(0, 88) + "…" : r.texto);
+  if (r.audio) partes.push("Áudio (" + mmss(r.duracao || 0) + ")");
+  const nf = JSON.parse(r.fotos || "[]").length;
+  if (nf) partes.push(nf + (nf > 1 ? " fotos" : " foto"));
+  return partes.join(" · ");
+};
+
+const cxDia = (s) => new Date(s * 1000).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+
+async function receberCaixinha(pedido, env) {
+  const form = await pedido.formData();
+  const cliente = String(form.get("cliente") || "");
+  if (!/^[a-z0-9-]{1,40}$/.test(cliente)) return respostaPagina({ erro: "pedido errado" }, 400);
+  const envio = String(form.get("envio") || "");
+  if (!/^[A-Za-z0-9.-]{8,64}$/.test(envio)) return respostaPagina({ erro: "pedido errado" }, 400);
+  const quem = await quemMandaCaixinha(env, form, cliente);
+  if (quem.erro) return respostaPagina({ erro: quem.erro }, quem.status);
+  const { cx, origem } = quem;
+  // mesmo envio de novo (toque duplo, Tentar de novo depois de chegar): devolve o que já tem, sem repetir nada
+  const ja = await env.BANCO.prepare("SELECT id FROM cx_envios WHERE envio = ?").bind(envio).first();
+  if (ja) return respostaPagina({ ok: true, ja: true, id: ja.id });
+  const prazo = String(form.get("prazo") || "");
+  if (!CX_PRAZOS.includes(prazo)) return respostaPagina({ erro: "sem prazo" }, 400);
+  const texto = String(form.get("texto") || "").replace(/<\/?\s*(falas|caixinha)\s*>/gi, "").trim().slice(0, CX_TEXTO_MAX);
+  const nomeQuem = String(form.get("quem") || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const sugestao = String(form.get("sugestao") || "").replace(/[^\p{L}\p{N} ,.-]/gu, "").slice(0, 40);
+  const respostaDe = Number(form.get("resposta_de")) || null;
+  const audio = form.get("audio");
+  const temAudio = !!audio && typeof audio !== "string" && audio.size > 0;
+  if (temAudio && audio.size > AUDIO_MAX) return respostaPagina({ erro: "áudio grande demais" }, 413);
+  const fotos = form.getAll("foto").filter((f) => f && typeof f !== "string" && f.size > 0);
+  if (fotos.length > CX_FOTOS_MAX) return respostaPagina({ erro: "fotos demais", max: CX_FOTOS_MAX }, 413);
+  if (fotos.some((f) => f.size > CX_FOTO_MAX)) return respostaPagina({ erro: "foto grande demais" }, 413);
+  if (!texto && !temAudio && !fotos.length) return respostaPagina({ erro: "vazio" }, 400);
+  const dia = await env.BANCO.prepare("SELECT COUNT(*) AS n FROM cx_envios WHERE cliente = ? AND recebido > ?")
+    .bind(cliente, agora() - 86400).first();
+  if ((dia || {}).n >= CX_POR_DIA) return respostaPagina({ erro: "muitos hoje" }, 429);
+  const duracao = temAudio ? Number(form.get("duracao")) || 0 : 0;
+
+  // os arquivos ficam guardados no Telegram (o PC baixa pelo file_id, igual ao áudio do mês). Pra logo: vão direto
+  // pro William, com o texto e os botões; o resto vai calado pro arquivo (privado do Mateus).
+  const logo = prazo === "logo";
+  const william = Number(cx.william) || 0;
+  const nome = cx.nome || cliente;
+  const rotulo = logo ? "PRA LOGO" : prazo === "mes" ? "pro mês que vem" : "ideia, sem pressa";
+  const de = nomeQuem ? ` (${nomeQuem})` : "";
+  const cabeca = `Caixinha de ${nome}${de}: ${rotulo}` + (origem.startsWith("aprovado") ? " (do fim da aprovação)" : "");
+  let destino = logo && william ? william : AVISAR[0];
+  const guardar = async (chat) => {
+    let arquivo = "";
+    const ids = [];
+    const calado = !logo;
+    if (temAudio) {
+      const tipo = audio.type || "audio/webm";
+      const ext = tipo.includes("mp4") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm";
+      const corpo = new FormData();
+      corpo.append("chat_id", String(chat));
+      corpo.append("document", new File([audio], `${cliente}-caixinha.${ext}`, { type: tipo }));
+      corpo.append("caption", (cabeca + " · áudio " + mmss(duracao)).slice(0, 1000));
+      if (calado) corpo.append("disable_notification", "true");
+      const j = await (await fetch(`https://api.telegram.org/bot${env.TOKEN_BOT}/sendDocument`, { method: "POST", body: corpo })).json();
+      if (!j.ok) return { erro: j };
+      arquivo = j.result.document.file_id;
+    }
+    if (fotos.length) {
+      const corpo = new FormData();
+      corpo.append("chat_id", String(chat));
+      if (calado) corpo.append("disable_notification", "true");
+      const midia = fotos.map((f, k) => {
+        const ext = (f.type || "").includes("png") ? "png" : "jpg";
+        const campo = `f${k}`;
+        corpo.append(campo, new File([f], `${cliente}-${k + 1}.${ext}`, { type: f.type || "image/jpeg" }));
+        return { type: "document", media: "attach://" + campo, ...(k === 0 ? { caption: cabeca.slice(0, 1000) } : {}) };
+      });
+      corpo.append("media", JSON.stringify(midia));
+      const j = await (await fetch(`https://api.telegram.org/bot${env.TOKEN_BOT}/sendMediaGroup`, { method: "POST", body: corpo })).json();
+      if (!j.ok) return { erro: j };
+      for (const m of j.result || []) if (m.document) ids.push(m.document.file_id);
+    }
+    return { arquivo, ids };
+  };
+  let g = await guardar(destino);
+  let foiProWilliam = logo && destino === william && !g.erro;
+  if (g.erro && destino !== AVISAR[0]) {
+    // o William nunca abriu o bot no privado (ou o Telegram recusou): guarda no Mateus, que repassa
+    destino = AVISAR[0];
+    g = await guardar(destino);
+    foiProWilliam = false;
+  }
+  if (g.erro) {
+    console.log("Telegram recusou a caixinha: " + JSON.stringify(g.erro).slice(0, 300));
+    return respostaPagina({ erro: "não consegui entregar" }, 502);
+  }
+
+  let novo;
+  try {
+    novo = await env.BANCO.prepare("INSERT INTO cx_envios (envio, recebido, cliente, quem, prazo, sugestao, origem, resposta_de, " +
+      "texto, audio, tipo, duracao, fotos, estado, detalhe, atualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(envio, agora(), cliente, nomeQuem || null, prazo, sugestao || null, origem, respostaDe, texto || null, g.arquivo || null,
+        temAudio ? audio.type || "audio/webm" : null, duracao, JSON.stringify(g.ids), logo ? "avisado" : "recebido",
+        logo ? "O William já foi avisado." : null, agora()).run();
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e))) {
+      const r = await env.BANCO.prepare("SELECT id FROM cx_envios WHERE envio = ?").bind(envio).first();
+      return respostaPagina({ ok: true, ja: true, id: r && r.id });
+    }
+    throw e;
+  }
+  const id = Number((novo.meta || {}).last_row_id) || 0;
+  // a resposta a um pedido ("manda um print") tira o pedido do envio de antes
+  if (respostaDe) {
+    await env.BANCO.prepare("UPDATE cx_envios SET estado = 'recebido', detalhe = 'Você respondeu.', pedido = NULL, atualizado = ? " +
+      "WHERE id = ? AND cliente = ? AND estado = 'precisa'").bind(agora(), respostaDe, cliente).run();
+  }
+
+  if (logo) {
+    const corpoTexto = `Caixinha de ${nome}${de}` + (origem.startsWith("aprovado") ? " (do fim da aprovação)" : "") +
+      "\n\nPRA LOGO" + (texto ? "\n\n" + texto : "") +
+      (temAudio ? `\n\n(áudio de ${mmss(duracao)} acima, a transcrição chega em alguns minutos)` : "") +
+      (fotos.length ? `\n\n(${fotos.length} ${fotos.length > 1 ? "fotos" : "foto"} acima)` : "");
+    const botoes = { inline_keyboard: [
+      [{ text: "Fazer post extra", callback_data: `cx|${envio}|f` }],
+      [{ text: "Eu falo com ele", callback_data: `cx|${envio}|e` }, { text: "Não precisa", callback_data: `cx|${envio}|n` }]] };
+    const chat = foiProWilliam ? william : AVISAR[0];
+    const repassa = !foiProWilliam && william && william !== AVISAR[0] ? "Não consegui mandar pro William. Repassa pra ele:\n\n" : "";
+    try { await telegram(env, "sendMessage", { chat_id: chat, text: (repassa + corpoTexto).slice(0, 4000), reply_markup: botoes }); }
+    catch (e) { console.log("aviso da caixinha não foi: " + e); }
+    // cópia curta pro Mateus quando foi pro William
+    if (foiProWilliam && !AVISAR.includes(william)) {
+      const aviso = await avisoDoPc(env).catch(() => "");
+      for (const a of AVISAR) {
+        try { await telegram(env, "sendMessage", { chat_id: a, text: aviso + cabeca + (texto ? "\n\n" + texto.slice(0, 500) : "") + "\n\n(já foi pro William)" }); }
+        catch (e) { /* fica no log */ }
+      }
+    }
+  }
+  // só texto e sem pressa: nada vai pro Telegram, o registro fica aqui até o PC ler
+  return respostaPagina({ ok: true, id, avisado: logo });
+}
+
+// GET /caixinha/estado?cliente=&chave=  (página). O que a pessoa já mandou, com o estado, e o mês esperando aprovação.
+async function estadoCaixinha(env, url) {
+  const cliente = url.searchParams.get("cliente") || "";
+  if (!/^[a-z0-9-]{1,40}$/.test(cliente)) return respostaPagina({ erro: "pedido errado" }, 400);
+  const cx = await lerCaixinha(env, cliente);
+  if (!cx) return respostaPagina({ erro: "caixinha não existe" }, 404);
+  if (!confere(url.searchParams.get("chave") || "", await chaveCaixinha(env, cliente, cx.versao))) return respostaPagina({ erro: "não" }, 401);
+  const { results: todos } = await env.BANCO.prepare("SELECT id, recebido, prazo, texto, audio, duracao, fotos, estado, detalhe, pedido, resumo, " +
+    "resposta_de FROM cx_envios WHERE cliente = ? ORDER BY id DESC LIMIT 40").bind(cliente).all();
+  // resposta a um pedido (29/11, Mateus): aparece embaixo do envio que pediu, não como envio novo
+  const respostas = {};
+  for (const r of todos) if (r.resposta_de) (respostas[r.resposta_de] = respostas[r.resposta_de] || []).unshift(cxPrevia(r));
+  const results = todos.filter((r) => !r.resposta_de || !todos.some((o) => o.id === r.resposta_de)).slice(0, 30);
+  await prepararMeses(env);
+  const m = await env.BANCO.prepare("SELECT mes, mes_nome, link_cliente FROM meses WHERE cliente = ? AND fase = 'cliente' ORDER BY mes DESC LIMIT 1")
+    .bind(cliente).first();
+  return respostaPagina({
+    nome: cx.nome || cliente,
+    envios: results.map((r) => ({ id: r.id, dia: cxDia(r.recebido), prazo: r.prazo, previa: r.resumo || cxPrevia(r),
+      estado: r.estado, detalhe: r.detalhe || "", pedido: r.pedido || "", respostas: respostas[r.id] || [] })),
+    mes: m ? { mes: m.mes, nome: m.mes_nome, link: m.link_cliente || "" } : null,
+  });
+}
+
+// PC: envios ainda não lidos e escolhas do William ainda não aplicadas
+async function novosCaixinha(pedido, env) {
+  if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
+  await prepararCaixinha(env);
+  const { results } = await env.BANCO.prepare("SELECT * FROM cx_envios WHERE lido = 0 OR escolha_lida = 0 ORDER BY id LIMIT 30").all();
+  return Response.json(results.map((r) => ({ ...r, fotos: JSON.parse(r.fotos || "[]") })));
+}
+
+// PC: {ids: [envios processados], escolhas: [envios com a escolha aplicada]}
+async function lidoCaixinha(pedido, env) {
+  if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
+  const c = await pedido.json();
+  const ids = c.ids || [], esc = c.escolhas || [];
+  if (![...ids, ...esc].every(Number.isInteger)) return new Response("ids errados", { status: 400 });
+  await prepararCaixinha(env);
+  const passos = ids.map((id) => env.BANCO.prepare("UPDATE cx_envios SET lido = ? WHERE id = ?").bind(agora(), id))
+    .concat(esc.map((id) => env.BANCO.prepare("UPDATE cx_envios SET escolha_lida = 1 WHERE id = ?").bind(id)));
+  if (passos.length) await env.BANCO.batch(passos);
+  return Response.json({ ok: true });
+}
+
+// PC: {itens: [{id, estado, detalhe?, pedido?, resumo?}]} muda o que a página mostra de cada envio
+async function marcarCaixinha(pedido, env) {
+  if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
+  const { itens } = await pedido.json();
+  if (!Array.isArray(itens) || itens.length > 100 || !itens.every((i) => i && Number.isInteger(i.id) && CX_ESTADOS.includes(i.estado))) {
+    return new Response("itens errados", { status: 400 });
+  }
+  await prepararCaixinha(env);
+  if (itens.length) {
+    await env.BANCO.batch(itens.map((i) => env.BANCO.prepare("UPDATE cx_envios SET estado = ?, detalhe = ?, pedido = ?, " +
+      "resumo = COALESCE(?, resumo), atualizado = ? WHERE id = ?").bind(i.estado, String(i.detalhe || "").slice(0, 200) || null,
+      String(i.pedido || "").slice(0, 200) || null, i.resumo ? String(i.resumo).slice(0, 120) : null, agora(), i.id)));
+  }
+  return Response.json({ ok: true });
+}
+
+// PC (caixinha.py criar / trocar-link): {cliente, nome, william, versao}
+async function configCaixinha(pedido, env) {
+  if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
+  const c = await pedido.json();
+  if (!/^[a-z0-9-]{1,40}$/.test(c.cliente || "") || !Number.isInteger(c.versao) || c.versao < 1) return new Response("pedido errado", { status: 400 });
+  await prepararCaixinha(env);
+  const pagina = /^https:\/\/[^\s#?]+\/$/.test(String(c.pagina || "")) ? String(c.pagina) : null;
+  await env.BANCO.prepare("INSERT INTO caixinhas (cliente, nome, william, versao, pagina, atualizado) VALUES (?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(cliente) DO UPDATE SET nome = excluded.nome, william = excluded.william, versao = excluded.versao, " +
+    "pagina = COALESCE(excluded.pagina, caixinhas.pagina), atualizado = excluded.atualizado")
+    .bind(c.cliente, String(c.nome || c.cliente).slice(0, 60), String(c.william || ""), c.versao, pagina, agora()).run();
+  return Response.json({ ok: true, caixinha: await lerCaixinha(env, c.cliente) });
+}
+
+async function verConfigCaixinha(pedido, env, url) {
+  if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
+  return Response.json(await lerCaixinha(env, url.searchParams.get("cliente") || ""));
+}
+
+// Botões no Telegram: cx|<envio>|f|e|n (pra logo) e cs|<envio>|<AAAA-MM-DD> (Segurar post). Vale o primeiro clique,
+// de quem está no chat do William desse cliente ou do Mateus. A página do cliente muda na hora; o PC aplica o resto.
+async function cliqueCaixinha(clique, env) {
+  const [tipo, envio, op] = String(clique.data).split("|");
+  const msg = clique.message || {};
+  const responder = (texto) => Response.json({ method: "answerCallbackQuery", callback_query_id: clique.id, text: texto, show_alert: true });
+  const valido = /^[A-Za-z0-9.-]{8,64}$/.test(envio || "") && msg.chat &&
+    (tipo === "cx" ? ["f", "e", "n"].includes(op) : /^\d{4}-\d{2}-\d{2}$/.test(op || ""));
+  if (!valido) return responder("Botão antigo, não deu pra usar.");
+  await prepararCaixinha(env);
+  const r = await env.BANCO.prepare("SELECT * FROM cx_envios WHERE envio = ?").bind(envio).first();
+  if (!r) return responder("Esse pedido não existe mais.");
+  const cx = await lerCaixinha(env, r.cliente);
+  const william = Number((cx || {}).william) || 0;
+  const quem = Number((clique.from || {}).id);
+  if (!(AVISAR.includes(quem) || AVISAR.includes(msg.chat.id) || (william && (msg.chat.id === william || quem === william)))) {
+    return responder("Esse botão é só do William.");
+  }
+  // vale a primeira escolha de cada tipo (pra logo e segurar são separados: o segurar vem depois, de outro aviso)
+  const anterior = String(r.escolha || "");
+  if (tipo === "cx" ? /^[fen]$/.test(anterior) : anterior.startsWith("s:")) return responder("Já tinha resposta: vale a primeira.");
+  const escolha = tipo === "cx" ? op : "s:" + op;
+  const nomeQuem = (clique.from || {}).first_name || "William";
+  let frase, estado, detalhe;
+  if (tipo === "cx") {
+    [frase, estado, detalhe] = CX_ESCOLHAS[op];
+  } else {
+    const d = op.slice(8, 10) + "/" + op.slice(5, 7);
+    frase = `segurou o post de ${d}`;
+    estado = "avisado";
+    detalhe = `O William segurou o post de ${d} pra ver o que você pediu.`;
+  }
+  // "Não precisa" volta pra "Recebido": o PC separa na gaveta como qualquer outro
+  await env.BANCO.prepare("UPDATE cx_envios SET escolha = ?, escolha_em = ?, escolha_lida = 0, atualizado = ?, estado = ?, detalhe = ? WHERE id = ?")
+    .bind(escolha, agora(), agora(), estado, detalhe || null, r.id).run();
+  const aviso = await avisoDoPc(env).catch(() => "");
+  const fim = tipo === "cs"
+    ? "\n\n" + nomeQuem + " " + frase + ". " + aviso + "O post sai da fila em até 2 min."
+    : "\n\n" + nomeQuem + " " + frase + "." + (op === "f" ? " " + aviso + "O sistema prepara o post e manda pra sua revisão." : "");
+  const linhas = ((msg.reply_markup || {}).inline_keyboard || [])
+    .filter((l) => !l.some((b) => (b.callback_data || "").startsWith(tipo + "|" + envio)));
+  await telegram(env, "editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id,
+    text: ((msg.text || msg.caption || "") + fim).slice(0, 4000), reply_markup: { inline_keyboard: linhas } });
+  return responder(tipo === "cs" ? "Post segurado." : op === "n" ? "Combinado, fica guardado." : "Combinado.");
 }
