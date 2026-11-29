@@ -123,6 +123,8 @@
   .envio .situacao.virou::before { content: "✓ "; color: var(--acento); }
   .envio .pedido { margin: 8px 0 0 48px; padding: 10px 12px; background: var(--alto); border-left: 2px solid var(--acento); color: var(--branco); font-size: 15px; }
   .envio .pedido button { display: block; margin-top: 8px; min-height: 40px; padding: 0 14px; background: var(--branco); color: var(--fundo); border: 0; font: 600 14px var(--titulo); cursor: pointer; }
+  .envio .resposta { margin: 6px 0 0 48px; font-size: 14px; color: var(--cinza-claro); }
+  .envio .resposta b { font-weight: 500; }
   .vazio { padding: 12px 0; border-top: 1px solid var(--linha); font-size: 14px; }
   .bloqueio { margin-top: 30px; }
   .bloqueio h2 { font-family: var(--titulo); font-weight: 500; font-size: 26px; color: var(--branco); margin: 0 0 8px; }
@@ -171,6 +173,7 @@
         <button class="botao secundario" data-prazo="mes">Pro mês que vem</button>
         <button class="botao secundario" data-prazo="ideia">Sem pressa, é só uma ideia</button>
       </div>
+      <div class="acoes" id="acaoResposta" style="display:none"><button class="botao" id="enviarResposta">Enviar resposta</button></div>
       <div class="erro" id="erro"></div>
       <button class="botao secundario" id="tentar" style="display:none;margin-top:8px">Tentar de novo</button>
     </section>
@@ -327,12 +330,20 @@ $("ouvir").onclick = () => { if (!audio) return; if (tocando) tocando.pause(); t
 $("apagarAudio").onclick = () => { if (tocando) tocando.pause(); audio = null; duracao = 0; $("audioPronto").style.display = "none"; $("gravarRotulo").textContent = "Gravar áudio"; mudou(); };
 
 // ---------- responder um pedido ("manda um print", "quem é a pessoa?") ----------
-let respostaDe = null;
+let respostaDe = null, prazoResposta = "ideia";
+// resposta a um pedido (29/11, Mateus): já se sabe pra quando é, então em vez das 3 perguntas vai um botão só
+function modoResposta(sim) {
+  $("prazo").querySelector("h2").style.display = sim ? "none" : "";
+  $("prazo").querySelector(".acoes").style.display = sim ? "none" : "";
+  $("acaoResposta").style.display = sim ? "grid" : "none";
+}
 function responder(e) {
   respostaDe = e.id;
+  prazoResposta = e.prazo || "ideia";
   $("respondendo").innerHTML = "Respondendo: " + esc(e.pedido) + '<button id="naoResponder">não é isso</button>';
   $("respondendo").style.display = "block";
-  $("naoResponder").onclick = () => { respostaDe = null; $("respondendo").style.display = "none"; };
+  modoResposta(true);
+  $("naoResponder").onclick = () => { respostaDe = null; $("respondendo").style.display = "none"; modoResposta(false); };
   $("texto").focus();
   window.scrollTo({ top: $("respondendo").offsetTop - 20, behavior: "smooth" });
 }
@@ -352,21 +363,26 @@ function mudou() {
 function mostrarErro(id, texto) { $(id).textContent = texto; $(id).style.display = "block"; }
 
 let envioId = null, prazoEscolhido = null, enviando = false;
-document.querySelectorAll("[data-prazo]").forEach((b) => { b.onclick = () => enviar(b.dataset.prazo); });
-$("tentar").onclick = () => enviar(prazoEscolhido);
+document.querySelectorAll("[data-prazo]").forEach((b) => { b.onclick = () => enviar(b.dataset.prazo, b); });
+$("enviarResposta").onclick = () => enviar(prazoResposta, $("enviarResposta"));
+// áudio ou foto ainda não enviado se perde ao fechar ou recarregar (o texto fica guardado): o navegador pergunta
+window.addEventListener("beforeunload", (ev) => { if (audio || fotos.length) { ev.preventDefault(); ev.returnValue = ""; } });
+let botaoEscolhido = null;
+$("tentar").onclick = () => enviar(prazoEscolhido, botaoEscolhido);
 
 const RESPOSTAS = {
   logo: ["Chegou e o William já foi avisado.", "Se for pra hoje, pode não dar tempo. Ele te responde pelo WhatsApp."],
   mes: ["Chegou.", "Entra quando a gente montar o próximo mês."],
   ideia: ["Chegou.", "Fica guardado e a gente usa quando encaixar."],
 };
-async function enviar(prazo) {
+async function enviar(prazo, escolhido) {
   if (enviando || !temAlgo()) return;
   enviando = true;
   prazoEscolhido = prazo;
-  const botoes = document.querySelectorAll("[data-prazo]");
+  escolhido = escolhido || document.querySelector('[data-prazo="' + prazo + '"]');
+  botaoEscolhido = escolhido;
+  const botoes = document.querySelectorAll("[data-prazo], #enviarResposta");
   botoes.forEach((b) => { b.disabled = true; });
-  const escolhido = document.querySelector('[data-prazo="' + prazo + '"]');
   const rotulo = escolhido.innerHTML;
   escolhido.textContent = "Enviando...";
   $("erro").style.display = "none";
@@ -400,10 +416,11 @@ async function enviar(prazo) {
     $("texto").value = ""; guardar(K_TEXTO, "");
     fotos.forEach((f) => URL.revokeObjectURL(f.url)); fotos = []; desenharFotos();
     audio = null; duracao = 0; $("audioPronto").style.display = "none"; $("gravarRotulo").textContent = "Gravar áudio";
-    respostaDe = null; $("respondendo").style.display = "none";
+    const eraResposta = !!respostaDe;
+    respostaDe = null; $("respondendo").style.display = "none"; modoResposta(false);
     sugestao = ""; [...$("atalhos").children].forEach((x) => x.classList.remove("ativo"));
     mudou();
-    const [t1, t2] = RESPOSTAS[prazo];
+    const [t1, t2] = eraResposta ? ["Chegou.", "Obrigado! Já fica junto do que você tinha mandado."] : RESPOSTAS[prazo];
     $("chegou").innerHTML = "<b>" + t1 + "</b>" + t2;
     $("chegou").style.display = "block";
     buscar();
@@ -440,6 +457,13 @@ function desenharLista(envios) {
     s.textContent = e.detalhe || SITUACAO[e.estado] || "Recebido";
     s.classList.toggle("forte", ["virou", "avisado", "precisa"].includes(e.estado));
     s.classList.toggle("virou", e.estado === "virou");
+    (e.respostas || []).forEach((txt) => {
+      const r = document.createElement("div");
+      r.className = "resposta";
+      r.innerHTML = "<b>Você respondeu:</b> ";
+      r.appendChild(document.createTextNode(txt));
+      d.appendChild(r);
+    });
     if (e.pedido) {
       const p = document.createElement("div");
       p.className = "pedido";
