@@ -216,7 +216,11 @@ ATALHOS.forEach(([rotulo, comeco]) => {
     sugestao = sugestao === rotulo ? "" : rotulo;
     [...$("atalhos").children].forEach((x) => x.classList.toggle("ativo", x.textContent === sugestao));
     const t = $("texto");
-    if (sugestao && !t.value.trim()) t.value = comeco;
+    // 29/11 (Mateus): trocar de atalho troca a frase de começo; o que a pessoa escreveu depois dela fica
+    const anterior = ATALHOS.map((a) => a[1]).find((c) => t.value.startsWith(c));
+    const resto = anterior ? t.value.slice(anterior.length) : t.value;
+    if (anterior || !t.value.trim()) t.value = (sugestao ? comeco : "") + (anterior ? resto : "");
+    guardar(K_TEXTO, t.value);
     t.focus();
     t.setSelectionRange(t.value.length, t.value.length);
     mudou();
