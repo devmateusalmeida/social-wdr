@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Caixinha</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0A0A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+  /* Caixinha do cliente (28/11). Mesma marca da página do mês (WDR: quase preto, creme, vermelho REC, cantos
+     retos). Uma tela só: escrever, gravar, anexar, responder "pra quando é isso?" e ver o que já mandou. */
+  :root {
+    --fundo: #0B0A0A;
+    --alto: #1A1918;
+    --linha: #2A2827;
+    --linha-forte: #3F3C3A;
+    --branco: #E4E2DD;
+    --cinza-claro: #B5B2AD;
+    --cinza: #8E8B87;
+    --acento: #FF3B30;
+    --acento-botao: #E0281E;
+    --erro: #FF7A70;
+    --titulo: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --texto: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "Space Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--fundo); color: var(--cinza-claro); font: 16px/1.5 var(--texto);
+    -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+  }
+  button, a, label { touch-action: manipulation; }
+  button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+  b { color: var(--branco); font-weight: 600; }
+  main { max-width: 560px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px max(40px, env(safe-area-inset-bottom)); }
+
+  .marca { display: block; width: 58px; height: auto; margin-bottom: 22px; }
+  .topo small { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--acento); }
+  .topo h1 { margin: 8px 0 10px; font-family: var(--titulo); font-weight: 500; font-size: 32px; line-height: 1.06; letter-spacing: -.03em; color: var(--branco); }
+  .topo p { margin: 0; font-size: 15px; }
+
+  .aviso-mes { display: none; margin: 20px 0 0; padding: 14px 16px; background: var(--alto); border-left: 2px solid var(--acento); }
+  .aviso-mes p { margin: 0 0 10px; color: var(--branco); font-size: 15px; }
+  .aviso-mes a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--branco); color: var(--fundo);
+    font: 600 15px var(--titulo); text-decoration: none; }
+
+  .caixa { margin-top: 24px; }
+  .atalhos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .atalhos button {
+    min-height: 38px; padding: 0 12px; background: transparent; border: 1px solid var(--linha-forte); color: var(--cinza-claro);
+    font: 500 14px var(--texto); cursor: pointer;
+  }
+  .atalhos button.ativo { border-color: var(--branco); color: var(--branco); }
+  .respondendo { display: none; margin-bottom: 10px; padding: 10px 12px; background: var(--alto); border-left: 2px solid var(--acento); font-size: 14px; color: var(--branco); }
+  .respondendo button { margin-left: 6px; background: none; border: 0; color: var(--cinza-claro); text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; min-height: 32px; }
+  textarea {
+    width: 100%; min-height: 130px; resize: vertical; display: block; padding: 12px;
+    background: var(--alto); color: var(--branco); border: 1px solid var(--linha-forte); border-radius: 0; font: 16px/1.45 var(--texto);
+  }
+  textarea:focus { outline: none; border-color: var(--acento); }
+  textarea::placeholder { color: var(--cinza); }
+  .conta { text-align: right; font: 12px var(--mono); color: var(--cinza); min-height: 18px; }
+  .dica { display: none; margin: 6px 0 0; padding: 10px 12px; background: var(--alto); border-left: 2px solid var(--linha-forte); font-size: 14px; color: var(--branco); }
+
+  .anexos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 10px; }
+  .anexos:empty { display: none; }
+  .anexo { position: relative; aspect-ratio: 1; background: var(--alto); overflow: hidden; }
+  .anexo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .anexo button {
+    position: absolute; right: 0; top: 0; width: 30px; height: 30px; border: 0; background: rgba(11,10,10,.82); color: var(--branco);
+    font: 600 16px/1 var(--texto); cursor: pointer;
+  }
+  .audio-pronto { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px 8px 12px; background: var(--alto); border: 1px solid var(--linha); }
+  .audio-pronto span { flex: 1; color: var(--branco); font-size: 15px; }
+  .audio-pronto button { min-height: 40px; padding: 0 10px; background: none; border: 0; color: var(--cinza-claro); text-decoration: underline; text-underline-offset: 3px; font: 500 14px var(--texto); cursor: pointer; }
+
+  .ferramentas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .ferramenta {
+    min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 10px;
+    background: transparent; border: 1px solid var(--linha-forte); color: var(--branco); font: 500 16px var(--titulo); cursor: pointer;
+  }
+  .ferramenta svg { width: 18px; height: 18px; stroke: var(--acento); flex: none; }
+  .bola { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--acento); transition: border-radius .2s; }
+  .gravando #gravar { border-color: var(--acento); color: #fff; background: var(--acento-botao); animation: pulso 1.6s ease-out infinite; font-variant-numeric: tabular-nums; }
+  .gravando #gravar .bola { background: #fff; border-radius: 2px; }
+  @keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(255,59,48,.55); } 100% { box-shadow: 0 0 0 14px rgba(255,59,48,0); } }
+  #arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .quem { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; }
+  .quem input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; background: transparent; color: var(--branco); border: 0; border-bottom: 1px solid var(--linha-forte); border-radius: 0; font: 16px var(--texto); }
+  .quem input:focus { outline: none; border-bottom-color: var(--acento); }
+  .miudo { margin: 8px 0 0; font-size: 13px; color: var(--cinza); }
+
+  .prazo { display: none; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--linha); }
+  .prazo.ver { display: block; }
+  .prazo h2 { margin: 0 0 10px; font-family: var(--titulo); font-weight: 500; font-size: 22px; letter-spacing: -.02em; color: var(--branco); }
+  .prazo .acoes { display: grid; gap: 8px; }
+  .botao {
+    width: 100%; min-height: 54px; border: 0; border-radius: 0; padding: 12px 16px; font: 600 17px/1.2 var(--titulo); color: #fff;
+    background: var(--acento-botao); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
+    text-align: center; transition: transform .12s, filter .2s;
+  }
+  .botao small { font: 400 13px var(--texto); opacity: .85; }
+  .botao:active { transform: scale(.985); filter: brightness(1.1); }
+  .botao:disabled { opacity: .55; }
+  .secundario { background: transparent; color: var(--branco); border: 1px solid var(--linha-forte); font-weight: 500; }
+  .erro { display: none; margin-top: 10px; font-size: 14px; color: var(--erro); }
+  .chegou { display: none; margin-top: 18px; padding: 14px 16px; background: var(--alto); border-left: 2px solid var(--acento); color: var(--branco); }
+  .chegou b { display: block; font-family: var(--titulo); font-size: 18px; font-weight: 500; margin-bottom: 2px; }
+
+  .historico { margin-top: 34px; }
+  .historico h2 { margin: 0 0 4px; font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--cinza); }
+  .envio { padding: 12px 0; border-top: 1px solid var(--linha); }
+  .envio .linha1 { display: flex; gap: 10px; align-items: baseline; }
+  .envio .dia { flex: none; font: 12px var(--mono); color: var(--cinza); }
+  .envio .previa { color: var(--branco); font-size: 15px; overflow-wrap: anywhere; }
+  .envio .situacao { margin: 4px 0 0 48px; font-size: 14px; }
+  .envio .situacao.forte { color: var(--branco); }
+  .envio .situacao.virou::before { content: "✓ "; color: var(--acento); }
+  .envio .pedido { margin: 8px 0 0 48px; padding: 10px 12px; background: var(--alto); border-left: 2px solid var(--acento); color: var(--branco); font-size: 15px; }
+  .envio .pedido button { display: block; margin-top: 8px; min-height: 40px; padding: 0 14px; background: var(--branco); color: var(--fundo); border: 0; font: 600 14px var(--titulo); cursor: pointer; }
+  .vazio { padding: 12px 0; border-top: 1px solid var(--linha); font-size: 14px; }
+  .bloqueio { margin-top: 30px; }
+  .bloqueio h2 { font-family: var(--titulo); font-weight: 500; font-size: 26px; color: var(--branco); margin: 0 0 8px; }
+  @media (prefers-reduced-motion: reduce) { .gravando #gravar { animation: none; } .botao { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="topo">
+    <img class="marca" alt="WDR" width="291" height="138" src="data:image/png;base64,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">
+    <small id="cliente"></small>
+    <h1>Caixinha</h1>
+    <p>Ideia de post, promoção que vem aí, perfil que você gosta, foto nova do negócio: manda aqui quando lembrar. Chega direto pra gente e entra no próximo mês.</p>
+  </header>
+
+  <section class="aviso-mes" id="avisoMes"></section>
+
+  <section id="corpo">
+    <div class="caixa">
+      <div class="atalhos" id="atalhos"></div>
+      <div class="respondendo" id="respondendo"></div>
+      <textarea id="texto" maxlength="2000" aria-label="O que você quer mandar"
+        placeholder="Escreve aqui ou cola um link. Ex.: em dezembro tem promoção de fim de ano"></textarea>
+      <div class="conta" id="conta"></div>
+      <div class="dica" id="dica"></div>
+      <div class="anexos" id="anexos"></div>
+      <p class="miudo" id="preparando" style="display:none">Preparando as fotos...</p>
+      <div class="audio-pronto" id="audioPronto"><span id="audioRotulo"></span><button id="ouvir">Ouvir</button><button id="apagarAudio">Apagar</button></div>
+      <div class="ferramentas">
+        <button class="ferramenta" id="gravar"><span class="bola"></span><span id="gravarRotulo">Gravar áudio</span></button>
+        <label class="ferramenta" for="arquivo">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg>
+          Foto ou print
+        </label>
+        <input type="file" id="arquivo" accept="image/*" multiple>
+      </div>
+      <div class="erro" id="erroGravar"></div>
+      <div class="quem"><span>Quem está mandando?</span><input id="quem" maxlength="40" placeholder="opcional" autocomplete="given-name"></div>
+      <p class="miudo">Vídeo grande, manda direto pro William no WhatsApp.</p>
+    </div>
+
+    <section class="prazo" id="prazo">
+      <h2>Pra quando é isso?</h2>
+      <div class="acoes">
+        <button class="botao" data-prazo="logo">Pra logo<small>esta semana, ou já tem data marcada</small></button>
+        <button class="botao secundario" data-prazo="mes">Pro mês que vem</button>
+        <button class="botao secundario" data-prazo="ideia">Sem pressa, é só uma ideia</button>
+      </div>
+      <div class="erro" id="erro"></div>
+      <button class="botao secundario" id="tentar" style="display:none;margin-top:8px">Tentar de novo</button>
+    </section>
+
+    <div class="chegou" id="chegou"></div>
+
+    <section class="historico">
+      <h2>O que você já mandou</h2>
+      <div id="lista"><div class="vazio">Carregando...</div></div>
+    </section>
+  </section>
+</main>
+
+<script>
+// Caixinha do cliente (28/11). Link fixo por cliente: a chave vem no fim do link (#c=), fora do arquivo (o
+// repositório do Pages é público). O que a pessoa escreve fica guardado no aparelho até enviar. Cada envio tem um
+// id: toque duplo e "Tentar de novo" não viram dois pedidos. O estado de cada envio vem do Worker (o PC separa nas
+// gavetas e devolve "Guardado", "Virou o post de 12/12", "Precisa de algo"...).
+const DADOS = {"cliente": "Aloe Vita", "clienteId": "teste-aloe", "caixa": "https://caixa-aprovacao.aprovacao-wdr.workers.dev"};
+const $ = (id) => document.getElementById(id);
+const CHAVE = new URLSearchParams(location.hash.slice(1)).get("c") || "";
+const MAX_TEXTO = 2000, MAX_FOTOS = 10, LADO = 2048;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const guardar = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} };
+const ler = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const K_TEXTO = "cx|" + DADOS.clienteId + "|texto", K_QUEM = "cx|" + DADOS.clienteId + "|quem";
+
+$("cliente").textContent = DADOS.cliente;
+document.title = "Caixinha · " + DADOS.cliente;
+
+// ---------- atalhos: põem uma frase de começo e viram dica pro Claude ----------
+const ATALHOS = [
+  ["Promoção ou data", "Vai ter "],
+  ["Ideia de post", "Queria um post sobre "],
+  ["Perfil que eu gosto", "Gosto desse perfil: "],
+  ["Mudar o jeito da página", "Queria que a página "],
+];
+let sugestao = "";
+ATALHOS.forEach(([rotulo, comeco]) => {
+  const b = document.createElement("button");
+  b.textContent = rotulo;
+  b.onclick = () => {
+    sugestao = sugestao === rotulo ? "" : rotulo;
+    [...$("atalhos").children].forEach((x) => x.classList.toggle("ativo", x.textContent === sugestao));
+    const t = $("texto");
+    if (sugestao && !t.value.trim()) t.value = comeco;
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+    mudou();
+  };
+  $("atalhos").appendChild(b);
+});
+
+// ---------- texto ----------
+$("texto").value = ler(K_TEXTO);
+$("quem").value = ler(K_QUEM);
+$("quem").oninput = () => guardar(K_QUEM, $("quem").value.trim());
+$("texto").oninput = () => { guardar(K_TEXTO, $("texto").value); mudou(); };
+
+// link de story some em 24 h; perfil fechado a gente não consegue abrir
+function dicaDoTexto(t) {
+  if (/instagram\.com\/stories\//i.test(t)) return "Story some em 24 horas. Se puder, manda também um print dele.";
+  if (/(tiktok\.com|youtu\.?be)/i.test(t)) return "Vídeo do TikTok ou YouTube a gente usa como ideia. Se for um vídeo seu pra editar, manda pro William no WhatsApp.";
+  if (/instagram\.com\/[A-Za-z0-9_.]+\/?(\s|$)/i.test(t) || /(^|\s)@[A-Za-z0-9_.]{3,}/.test(t)) return "Se o perfil for fechado, a gente não consegue ver. Nesse caso manda um print do que você gostou.";
+  return "";
+}
+
+// ---------- fotos: reduzidas no celular antes de subir ----------
+let fotos = [];   // [{blob, url}]
+let preparando = 0;   // fotos ainda sendo reduzidas: enviar espera
+async function reduzir(arq) {
+  try {
+    const img = await createImageBitmap(arq);
+    const k = Math.min(1, LADO / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+    if (blob) return blob;
+  } catch (e) { /* formato que o navegador não abre: vai o original, se couber */ }
+  return arq.size <= 12 * 1024 * 1024 ? arq : null;
+}
+$("arquivo").onchange = async (ev) => {
+  const lista = [...ev.target.files];
+  ev.target.value = "";
+  $("erroGravar").style.display = "none";
+  const cabe = MAX_FOTOS - fotos.length;
+  const vao = lista.slice(0, Math.max(cabe, 0));
+  preparando += vao.length;
+  mudou();
+  for (const arq of vao) {
+    const blob = await reduzir(arq);
+    preparando--;
+    if (!blob) { mostrarErro("erroGravar", "Uma foto não abriu aqui (formato ou tamanho). Tenta tirar um print dela."); continue; }
+    fotos.push({ blob, url: URL.createObjectURL(blob) });
+    desenharFotos();
+  }
+  if (lista.length > cabe) mostrarErro("erroGravar", "Cabem " + MAX_FOTOS + " fotos por vez. Entraram as " + Math.max(cabe, 0) +
+    " primeiras: manda o resto num próximo envio.");
+  mudou();
+};
+function desenharFotos() {
+  $("anexos").innerHTML = "";
+  fotos.forEach((f, k) => {
+    const d = document.createElement("div");
+    d.className = "anexo";
+    d.innerHTML = '<img alt=""><button aria-label="Tirar esta foto">×</button>';
+    d.querySelector("img").src = f.url;
+    d.querySelector("button").onclick = () => { URL.revokeObjectURL(f.url); fotos.splice(k, 1); desenharFotos(); mudou(); };
+    $("anexos").appendChild(d);
+  });
+}
+
+// ---------- áudio: grava, ouve, apaga. Só sai junto com a resposta do "pra quando" ----------
+let gravacao = null, pedacos = [], inicio = 0, relogio = null, audio = null, duracao = 0;
+const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const formato = () => ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"]
+  .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+$("gravar").onclick = async () => {
+  if (gravacao) { gravacao.stop(); return; }
+  $("erroGravar").style.display = "none";
+  let fluxo;
+  try { fluxo = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { mostrarErro("erroGravar", "Não deu pra usar o microfone. Dá pra escrever no lugar, ou abrir este link no navegador do celular e permitir o microfone."); return; }
+  const tipo = formato();
+  gravacao = new MediaRecorder(fluxo, tipo ? { mimeType: tipo } : undefined);
+  pedacos = [];
+  gravacao.ondataavailable = (e) => { if (e.data.size) pedacos.push(e.data); };
+  gravacao.onstop = () => {
+    fluxo.getTracks().forEach((t) => t.stop());
+    clearInterval(relogio);
+    duracao = (performance.now() - inicio) / 1000;
+    audio = new Blob(pedacos, { type: gravacao.mimeType || "audio/webm" });
+    gravacao = null;
+    document.body.classList.remove("gravando");
+    $("gravarRotulo").textContent = "Gravar de novo";
+    $("audioRotulo").textContent = "Áudio de " + mmss(duracao);
+    $("audioPronto").style.display = "flex";
+    mudou();
+  };
+  inicio = performance.now();
+  gravacao.start(1000);
+  document.body.classList.add("gravando");
+  relogio = setInterval(() => { $("gravarRotulo").textContent = "Parar " + mmss((performance.now() - inicio) / 1000); }, 250);
+  $("gravarRotulo").textContent = "Parar 0:00";
+  mudou();   // gravando: a pergunta do prazo some até parar
+};
+let tocando = null;
+$("ouvir").onclick = () => { if (!audio) return; if (tocando) tocando.pause(); tocando = new Audio(URL.createObjectURL(audio)); tocando.play(); };
+$("apagarAudio").onclick = () => { if (tocando) tocando.pause(); audio = null; duracao = 0; $("audioPronto").style.display = "none"; $("gravarRotulo").textContent = "Gravar áudio"; mudou(); };
+
+// ---------- responder um pedido ("manda um print", "quem é a pessoa?") ----------
+let respostaDe = null;
+function responder(e) {
+  respostaDe = e.id;
+  $("respondendo").innerHTML = "Respondendo: " + esc(e.pedido) + '<button id="naoResponder">não é isso</button>';
+  $("respondendo").style.display = "block";
+  $("naoResponder").onclick = () => { respostaDe = null; $("respondendo").style.display = "none"; };
+  $("texto").focus();
+  window.scrollTo({ top: $("respondendo").offsetTop - 20, behavior: "smooth" });
+}
+
+// ---------- pra quando + envio ----------
+const temAlgo = () => $("texto").value.trim().length > 0 || fotos.length > 0 || !!audio;
+function mudou() {
+  const t = $("texto").value;
+  $("conta").textContent = t.length > MAX_TEXTO - 200 ? t.length + "/" + MAX_TEXTO : "";
+  const d = dicaDoTexto(t);
+  $("dica").textContent = d;
+  $("dica").style.display = d ? "block" : "none";
+  $("prazo").classList.toggle("ver", temAlgo() && !gravacao && !preparando);
+  $("preparando").style.display = preparando ? "block" : "none";
+  if (temAlgo()) $("chegou").style.display = "none";
+}
+function mostrarErro(id, texto) { $(id).textContent = texto; $(id).style.display = "block"; }
+
+let envioId = null, prazoEscolhido = null, enviando = false;
+document.querySelectorAll("[data-prazo]").forEach((b) => { b.onclick = () => enviar(b.dataset.prazo); });
+$("tentar").onclick = () => enviar(prazoEscolhido);
+
+const RESPOSTAS = {
+  logo: ["Chegou e o William já foi avisado.", "Se for pra hoje, pode não dar tempo. Ele te responde pelo WhatsApp."],
+  mes: ["Chegou.", "Entra quando a gente montar o próximo mês."],
+  ideia: ["Chegou.", "Fica guardado e a gente usa quando encaixar."],
+};
+async function enviar(prazo) {
+  if (enviando || !temAlgo()) return;
+  enviando = true;
+  prazoEscolhido = prazo;
+  const botoes = document.querySelectorAll("[data-prazo]");
+  botoes.forEach((b) => { b.disabled = true; });
+  const escolhido = document.querySelector('[data-prazo="' + prazo + '"]');
+  const rotulo = escolhido.innerHTML;
+  escolhido.textContent = "Enviando...";
+  $("erro").style.display = "none";
+  $("tentar").style.display = "none";
+  envioId = envioId || (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+  const form = new FormData();
+  form.append("cliente", DADOS.clienteId);
+  form.append("chave", CHAVE);
+  form.append("envio", envioId);
+  form.append("prazo", prazo);
+  form.append("texto", $("texto").value.trim());
+  form.append("quem", $("quem").value.trim());
+  if (sugestao) form.append("sugestao", sugestao);
+  if (respostaDe) form.append("resposta_de", String(respostaDe));
+  if (audio) {
+    const tipo = audio.type || "audio/webm";
+    form.append("audio", audio, "audio." + (tipo.includes("mp4") ? "m4a" : tipo.includes("ogg") ? "ogg" : "webm"));
+    form.append("duracao", String(Math.round(duracao * 10) / 10));
+  }
+  fotos.forEach((f, k) => form.append("foto", f.blob, "foto" + (k + 1) + ".jpg"));
+  let r, j = {};
+  try {
+    r = await fetch(DADOS.caixa + "/caixinha", { method: "POST", body: form });
+    try { j = await r.json(); } catch (e) {}
+  } catch (e) { r = { ok: false, status: 0 }; }
+  enviando = false;
+  botoes.forEach((b) => { b.disabled = false; });
+  escolhido.innerHTML = rotulo;
+  if (r.ok) {
+    envioId = null;
+    $("texto").value = ""; guardar(K_TEXTO, "");
+    fotos.forEach((f) => URL.revokeObjectURL(f.url)); fotos = []; desenharFotos();
+    audio = null; duracao = 0; $("audioPronto").style.display = "none"; $("gravarRotulo").textContent = "Gravar áudio";
+    respostaDe = null; $("respondendo").style.display = "none";
+    sugestao = ""; [...$("atalhos").children].forEach((x) => x.classList.remove("ativo"));
+    mudou();
+    const [t1, t2] = RESPOSTAS[prazo];
+    $("chegou").innerHTML = "<b>" + t1 + "</b>" + t2;
+    $("chegou").style.display = "block";
+    buscar();
+    return;
+  }
+  if (r.status === 401 || r.status === 404) { bloquear(); return; }
+  const motivo = {
+    413: j.erro === "fotos demais" ? "Foto demais num envio só. Manda até " + MAX_FOTOS + " por vez." : "Arquivo grande demais. Tenta um áudio mais curto ou menos fotos.",
+    429: "Muita coisa hoje por aqui. Manda o resto amanhã ou fala direto com o William.",
+    400: "Faltou alguma coisa. Escreve algo, grava ou põe uma foto.",
+  }[r.status];
+  if (motivo) { envioId = null; mostrarErro("erro", motivo); return; }
+  mostrarErro("erro", "Não foi (" + (r.status ? "código " + r.status : "sem internet") + "). Está tudo guardado aqui: confere a internet e toca em Tentar de novo.");
+  $("tentar").style.display = "flex";
+}
+
+// ---------- o que já mandou ----------
+const SITUACAO = {
+  recebido: "Recebido", registro: "Recebido", guardado: "Guardado", virou: "Virou post", avisado: "O William foi avisado",
+  precisa: "Falta uma coisa", parada: "Guardado, ainda sem encaixe", sem_som: "Chegou sem som. Tenta gravar de novo?",
+  pro_mes: "Isso é sobre um post do mês: passamos pra aprovação",
+};
+function desenharLista(envios) {
+  const l = $("lista");
+  l.innerHTML = "";
+  if (!envios.length) { l.innerHTML = '<div class="vazio">Nada ainda. O que você mandar aparece aqui, e a gente avisa quando virar post.</div>'; return; }
+  envios.forEach((e) => {
+    const d = document.createElement("div");
+    d.className = "envio";
+    d.innerHTML = '<div class="linha1"><span class="dia"></span><span class="previa"></span></div><div class="situacao"></div>';
+    d.querySelector(".dia").textContent = e.dia;
+    d.querySelector(".previa").textContent = e.previa || "(envio)";
+    const s = d.querySelector(".situacao");
+    s.textContent = e.detalhe || SITUACAO[e.estado] || "Recebido";
+    s.classList.toggle("forte", ["virou", "avisado", "precisa"].includes(e.estado));
+    s.classList.toggle("virou", e.estado === "virou");
+    if (e.pedido) {
+      const p = document.createElement("div");
+      p.className = "pedido";
+      p.textContent = e.pedido;
+      const b = document.createElement("button");
+      b.textContent = "Responder";
+      b.onclick = () => responder(e);
+      p.appendChild(b);
+      d.appendChild(p);
+    }
+    l.appendChild(d);
+  });
+}
+
+function avisoMes(m) {
+  const a = $("avisoMes");
+  if (!m) { a.style.display = "none"; return; }
+  const nome = m.nome ? m.nome.charAt(0).toUpperCase() + m.nome.slice(1) : "O mês";
+  a.innerHTML = "<p>" + esc(nome) + " está esperando a sua aprovação. Mudança nos posts de " + esc(m.nome || "lá") + " é por lá.</p>" +
+    (m.link ? '<a href="' + esc(m.link) + '">Abrir ' + esc(m.nome || "o mês") + "</a>" : "<p style='margin:0'>Abre o link que o William te mandou.</p>");
+  a.style.display = "block";
+}
+
+function bloquear() {
+  $("corpo").innerHTML = '<div class="bloqueio"><h2>Este link não está valendo</h2><p>Pede o link novo pro William.</p></div>';
+  $("avisoMes").style.display = "none";
+  clearTimeout(relogioBusca);
+}
+
+let relogioBusca = null;
+async function buscar() {
+  clearTimeout(relogioBusca);
+  if (document.hidden) return;
+  try {
+    const q = new URLSearchParams({ cliente: DADOS.clienteId, chave: CHAVE });
+    const r = await fetch(DADOS.caixa + "/caixinha/estado?" + q, { cache: "no-store" });
+    if (r.status === 401 || r.status === 404) { bloquear(); return; }
+    const j = await r.json();
+    desenharLista(j.envios || []);
+    avisoMes(j.mes);
+  } catch (e) {
+    if (!$("lista").querySelector(".envio")) $("lista").innerHTML = '<div class="vazio">Não carregou o histórico. Dá pra mandar mesmo assim.</div>';
+  }
+  relogioBusca = setTimeout(buscar, 30000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) buscar(); });
+
+if (!CHAVE) {
+  $("corpo").innerHTML = '<div class="bloqueio"><h2>Link incompleto</h2><p>Falta um pedaço do link. Pede o link de novo pro William.</p></div>';
+} else {
+  mudou();
+  buscar();
+}
+</script>
+</body>
+</html>
