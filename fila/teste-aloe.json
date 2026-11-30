@@ -336,6 +336,48 @@
       "caixa": "18088192796534742",
       "instagram_id": "18083115494546786",
       "publicado_em": "2026-11-22T12:00:45.436509-03:00"
+    },
+    {
+      "id": "2026-11-30-ensaio-bm-feed",
+      "tipo": "feed",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/feed-2026-11-06.jpg",
+      "legenda": "Já se perguntou o que tem dentro daquele gel? 🌿\n\nAté 99% dele é água.\nO resto são cerca de 200 compostos, como polissacarídeos, aminoácidos, vitaminas e minerais.\nNa cosmética, a babosa é usada sobretudo pela ação hidratante, e aparece em xampu, condicionador e tônico capilar.\n\nO gel de babosa que a gente indica está no link da bio.\n\n#babosa #aloevera #cabelosaudavel #cuidadoscapilares #hidratacaocapilar",
+      "quando": "2026-11-30T12:45:00-03:00",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "Mateus (ensaio do caminho da BM)",
+      "aprovado_em": "2026-11-30T12:19:43.201700-03:00",
+      "enviado_em": "2026-11-30T12:19:43.201700-03:00"
+    },
+    {
+      "id": "2026-11-30-ensaio-bm-story",
+      "tipo": "story",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2026-11-06.jpg",
+      "legenda": "",
+      "quando": "2026-11-30T12:45:00-03:00",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "Mateus (ensaio do caminho da BM)",
+      "aprovado_em": "2026-11-30T12:19:43.201700-03:00",
+      "enviado_em": "2026-11-30T12:19:43.201700-03:00"
+    },
+    {
+      "id": "2026-11-30-ensaio-bm-carrossel",
+      "tipo": "carrossel",
+      "imagens": [
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-1.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-2.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-3.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-4.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-5.jpg"
+      ],
+      "legenda": "Perdeu alguma dica da semana? 🌿\n\nA gente juntou as três aqui, na ordem pra começar:\n✅ Gel transparente nas pontas, antes de lavar\n✅ Quase todo água, por isso hidrata\n✅ Teste numa área pequena antes\n\nArraste pro lado e salva o post pra ter à mão.\n\nO gel de babosa que a gente indica está no link da bio.\n\n#babosa #aloevera #cabelosaudavel #cuidadoscapilares #cabelonatural",
+      "quando": "2026-11-30T12:45:00-03:00",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "Mateus (ensaio do caminho da BM)",
+      "aprovado_em": "2026-11-30T12:19:43.201700-03:00",
+      "enviado_em": "2026-11-30T12:19:43.201700-03:00"
     }
   ]
 }
