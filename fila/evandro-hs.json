@@ -24,7 +24,14 @@
         "clientes/evandro-hs/lotes/v2/semana-2026-11-30/carrossel-11-30-4.jpg",
         "clientes/evandro-hs/lotes/v2/semana-2026-11-30/carrossel-11-30-5.jpg"
       ],
-      "enviado_em": "2026-11-30T13:50:59.749343-03:00"
+      "enviado_em": "2026-11-30T13:50:59.749343-03:00",
+      "caixas_dos_slides": [
+        "18654295621033984",
+        "18654295645033984",
+        "18654295663033984",
+        "18654295687033984",
+        "18654295705033984"
+      ]
     },
     {
       "id": "2026-11-30-story",
