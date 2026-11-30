@@ -32,6 +32,17 @@ execução falha, e o GitHub manda e-mail também.
 Token de cada cliente: segredo IG_TOKEN_<CLIENTE> no GitHub
 (teste-livro -> IG_TOKEN_TESTE_LIVRO), passado pelo nome no publicar.yml.
 
+Dois caminhos pra postar (30/11/2026), com as mesmas chamadas e a mesma trava:
+  link (IG_TOKEN_<CLIENTE>): graph.instagram.com/me, token do Instagram que
+       vale 60 dias e o robô renova (abaixo).
+  BM   (FB_TOKEN_<CLIENTE>): graph.facebook.com/<id do Instagram>, token da
+       Página pelo login do Facebook do Mateus na BM do cliente
+       (ligar-instagram/token_facebook.py). Não vence e não renova; o acesso
+       aos dados vence (data nos vencimentos do tokens.json). O id do
+       Instagram o robô pergunta à Meta a cada volta (me com token de Página
+       é a própria Página), pra não ficar no repositório público.
+Com os dois segredos, vai pela BM (ensaio no aloe sem apagar o token do link).
+
 Renovação: o token do Instagram vale 60 dias. O tokens.json guarda só a
 data da última renovação de cada cliente (nenhum token). Passou de 30 dias,
 o robô pede um token novo à Meta e grava por cima do segredo, usando a
@@ -75,6 +86,7 @@ except Exception as e:  # erro nos avisos nunca pode parar a publicação
 
 RAIZ = Path(__file__).resolve().parent
 API = "https://graph.instagram.com"
+API_FB = "https://graph.facebook.com/v27.0"
 BRASILIA = timezone(timedelta(hours=-3))
 TENTATIVAS = 6  # com volta a cada 5 min, uns 30 min de insistência (eram 3 voltas de 15 min, uns 45 min)
 TOKENS = RAIZ / "tokens.json"
@@ -146,8 +158,24 @@ def salvar(cliente, id_item, mudancas, mensagem, esperado=None):
     return False
 
 
-def segredo(cliente):
-    return "IG_TOKEN_" + cliente.upper().replace("-", "_")
+def segredo(cliente, prefixo="IG_TOKEN_"):
+    return prefixo + cliente.upper().replace("-", "_")
+
+
+def abrir_conta(cliente):
+    """Por onde o cliente posta: {"api", "dono", "token", "caminho"}, ou None sem segredo.
+    No link fica graph.instagram.com + me, as mesmas URLs de antes do caminho da BM"""
+    token_fb = os.environ.get(segredo(cliente, "FB_TOKEN_"))
+    if token_fb:
+        r = pedir(f"{API_FB}/me", fields="instagram_business_account", access_token=token_fb)
+        ig = (r.get("instagram_business_account") or {}).get("id")
+        if not ig:
+            raise ErroMeta("a Página não tem mais Instagram ligado (ou o token perdeu o acesso a ele)")
+        return {"api": API_FB, "dono": ig, "token": token_fb, "caminho": "BM"}
+    token = os.environ.get(segredo(cliente))
+    if token:
+        return {"api": API, "dono": "me", "token": token, "caminho": "link"}
+    return None
 
 
 def salvar_json(arq, mudar, mensagem):
@@ -267,30 +295,30 @@ def robo_parado(agora):
                   f"chave despertador-social-wdr ainda vale.")]
 
 
-def situacao_caixa(caixa, token):
-    return pedir(f"{API}/{caixa}", fields="status_code", access_token=token).get("status_code")
+def situacao_caixa(caixa, conta):
+    return pedir(f"{conta['api']}/{caixa}", fields="status_code", access_token=conta["token"]).get("status_code")
 
 
-def preparar(item, token):
-    dados = {"image_url": item["imagem"], "access_token": token}
+def preparar(item, conta):
+    dados = {"image_url": item["imagem"], "access_token": conta["token"]}
     if item["tipo"] == "story":
         dados["media_type"] = "STORIES"
     else:
         dados["caption"] = item["legenda"]
-    return pedir(f"{API}/me/media", dados=dados)["id"]
+    return pedir(f"{conta['api']}/{conta['dono']}/media", dados=dados)["id"]
 
 
-def esperar(caixa, token):
+def esperar(caixa, conta):
     """True quando a Meta terminou de processar a imagem"""
-    return esperar_todas([caixa], token)
+    return esperar_todas([caixa], conta)
 
 
-def esperar_todas(caixas, token):
+def esperar_todas(caixas, conta):
     """True quando a Meta terminou de processar todas (os slides do carrossel ou uma caixa só)"""
     faltam = list(caixas)
     for _ in range(12):
         for caixa in list(faltam):
-            status = situacao_caixa(caixa, token)
+            status = situacao_caixa(caixa, conta)
             if status == "FINISHED":
                 faltam.remove(caixa)
             elif status in ("ERROR", "EXPIRED"):
@@ -301,18 +329,20 @@ def esperar_todas(caixas, token):
     return False
 
 
-def preparar_slides(item, token):
+def preparar_slides(item, conta):
     """Uma caixa por slide, na ordem. Sem legenda: a legenda vai no álbum"""
-    return [pedir(f"{API}/me/media", dados={"image_url": imagem, "is_carousel_item": "true",
-                                            "access_token": token})["id"] for imagem in item["imagens"]]
+    return [pedir(f"{conta['api']}/{conta['dono']}/media",
+                  dados={"image_url": imagem, "is_carousel_item": "true", "access_token": conta["token"]})["id"]
+            for imagem in item["imagens"]]
 
 
-def preparar_album(item, slides, token):
-    return pedir(f"{API}/me/media", dados={"media_type": "CAROUSEL", "children": ",".join(slides),
-                                           "caption": item["legenda"], "access_token": token})["id"]
+def preparar_album(item, slides, conta):
+    return pedir(f"{conta['api']}/{conta['dono']}/media",
+                 dados={"media_type": "CAROUSEL", "children": ",".join(slides), "caption": item["legenda"],
+                        "access_token": conta["token"]})["id"]
 
 
-def processar(cliente, item, token, agora):
+def processar(cliente, item, conta, agora):
     """Leva um item até publicado. Devolve um aviso quando precisa de alguém"""
     def marcar(mudancas, mensagem, esperado=None):
         ok = salvar(cliente, item["id"], mudancas, mensagem, esperado)
@@ -327,7 +357,7 @@ def processar(cliente, item, token, agora):
     try:
         caixa = item.get("caixa")
         if caixa:
-            status = situacao_caixa(caixa, token)
+            status = situacao_caixa(caixa, conta)
             if status == "PUBLISHED":
                 marcar({"situacao": "publicado", "publicado_em": agora.isoformat()}, "já tinha saído")
                 print(f"{nome}: já tinha saído na volta anterior")
@@ -350,24 +380,25 @@ def processar(cliente, item, token, agora):
                                               f"do mais recente", "passageiro")
             if item["tipo"] == "carrossel":
                 slides = item.get("caixas_dos_slides")
-                if slides and any(situacao_caixa(s, token) in ("ERROR", "EXPIRED") for s in slides):
+                if slides and any(situacao_caixa(s, conta) in ("ERROR", "EXPIRED") for s in slides):
                     slides = None
                 if not slides:
-                    slides = preparar_slides(item, token)
+                    slides = preparar_slides(item, conta)
                     if not marcar({"caixas_dos_slides": slides}, "slides preparados"):
                         return None  # sem os números salvos não segue; os slides somem sozinhos em 24 h
-                if not esperar_todas(slides, token):
+                if not esperar_todas(slides, conta):
                     print(f"{nome}: a Meta ainda está processando os slides, segue na próxima volta")
                     return None
-                caixa = preparar_album(item, slides, token)
+                caixa = preparar_album(item, slides, conta)
             else:
-                caixa = preparar(item, token)
+                caixa = preparar(item, conta)
             if not marcar({"caixa": caixa}, "caixa preparada"):
                 return None  # sem o número salvo não solta; a caixa some sozinha em 24 h
-        if not esperar(caixa, token):
+        if not esperar(caixa, conta):
             print(f"{nome}: a Meta ainda está processando, segue na próxima volta")
             return None
-        post = pedir(f"{API}/me/media_publish", dados={"creation_id": caixa, "access_token": token})
+        post = pedir(f"{conta['api']}/{conta['dono']}/media_publish",
+                     dados={"creation_id": caixa, "access_token": conta["token"]})
         marcar({"situacao": "publicado", "instagram_id": post["id"],
                 "publicado_em": datetime.now(BRASILIA).isoformat()}, "publicado")
         print(f"{nome}: publicado")
@@ -389,7 +420,7 @@ def conferir_fila(itens):
             raise ValueError(f"{i['id']} com horário sem fuso ({i['quando']}): falta o -03:00 no fim")
 
 
-def cuidar_da_fila(cliente, arq, token, agora):
+def cuidar_da_fila(cliente, arq, conta, agora):
     """Lembretes, prazo e publicação de um cliente. Devolve avisos"""
     avisos = []
     conferir_fila(json.loads(arq.read_text(encoding="utf-8"))["itens"])
@@ -402,19 +433,21 @@ def cuidar_da_fila(cliente, arq, token, agora):
     vencidos = [i for i in itens if i["situacao"] in ("aguardando", "publicando")
                 and datetime.fromisoformat(i["quando"]) <= agora]
     contagem = {s: sum(1 for i in itens if i["situacao"] == s) for s in {i["situacao"] for i in itens}}
-    print(f"{cliente}: token {'ok' if token else 'FALTANDO'}, {len(vencidos)} pra publicar agora, {contagem}")
+    print(f"{cliente}: token {'ok, pelo ' + conta['caminho'] if conta else 'FALTANDO'}, {len(vencidos)} pra "
+          f"publicar agora, {contagem}")
     # avisa assim que tiver post na fila, e não só na hora de publicar (cliente novo sem o segredo ou sem a linha
     # no publicar.yml só aparecia quando o primeiro post já devia estar saindo)
     pendentes = [i for i in itens if i["situacao"] in (aprovacao.ESPERANDO, "aguardando", "publicando")]
-    if pendentes and not token:
+    if pendentes and not conta:
         primeiro = datetime.fromisoformat(min(i["quando"] for i in pendentes))
-        avisos.append(aviso(f"segredo|{cliente}", f"{cliente}: falta o segredo {segredo(cliente)} no GitHub (ou a "
-                                                   f"linha dele no publicar.yml). Primeiro post na fila: "
+        avisos.append(aviso(f"segredo|{cliente}", f"{cliente}: falta o segredo {segredo(cliente)} (link) ou "
+                                                   f"{segredo(cliente, 'FB_TOKEN_')} (BM) no GitHub, ou a linha dele "
+                                                   f"no publicar.yml. Primeiro post na fila: "
                                                    f"{primeiro:%d/%m %H:%M}. Nada desse cliente sai até colocar",
                             "problema"))
         return avisos
     for item in vencidos:
-        problema = processar(cliente, item, token, agora)
+        problema = processar(cliente, item, conta, agora)
         if problema:
             avisos.append(problema)
     return avisos
@@ -447,7 +480,18 @@ def main():
         if token:
             tokens[cliente] = token  # antes de tudo: fila com problema não pode atrasar a renovação do token
         try:
-            avisos += cuidar_da_fila(cliente, arq, token, agora)
+            conta = abrir_conta(cliente)
+        except ErroMeta as e:  # token da BM recusado (4xx) ou Meta fora do ar: só esse cliente fica nessa volta
+            print(f"{cliente}: caminho da BM com problema ({e}), sigo com os outros clientes")
+            recusado = str(e)[:1] == "4"
+            avisos.append(aviso(f"bm|{cliente}", f"{cliente}: o token da Página (caminho da BM) não serviu: {e}. "
+                                                 + ("Nada desse cliente sai até rodar o token_facebook.py de novo e "
+                                                    f"regravar {segredo(cliente, 'FB_TOKEN_')}" if recusado else
+                                                    "Tento de novo na próxima volta"),
+                                "problema" if recusado else "passageiro"))
+            continue
+        try:
+            avisos += cuidar_da_fila(cliente, arq, conta, agora)
         except Exception as e:  # um cliente com problema não para os outros
             print(f"{cliente}: ERRO ({type(e).__name__}: {e}), sigo com os outros clientes")
             avisos.append(aviso(f"fila|{cliente}", f"{cliente}: erro na fila, nada desse cliente sai enquanto não "
