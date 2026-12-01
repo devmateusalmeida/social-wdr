@@ -54,3 +54,12 @@ jobs:
           # chave da própria volta, criada e apagada pelo GitHub, só pra ler a lista de voltas
           GH_LEITURA: ${{ github.token }}
         run: python3 publicar.py
+      - name: Quadro do dia no Telegram
+        # quadro.py: na 1ª volta depois das 8h manda o quadro do dia (e da semana, na segunda) só pra
+        # lista "_avisos". Roda mesmo se a publicação ficou vermelha, e se falhar não pinta a volta
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: python3 quadro.py
