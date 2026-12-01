@@ -89,6 +89,8 @@ def posts(de, ate, filas=None):
     for arq in sorted((RAIZ / "fila").glob("*.json")):
         if filas and arq.stem not in filas:
             continue
+        if not filas and arq.stem.startswith("teste-"):  # só cliente de verdade no quadro (Mateus, 01/12)
+            continue
         try:
             itens = json.loads(arq.read_text(encoding="utf-8"))["itens"]
         except Exception as e:  # fila quebrada já vira aviso no publicar.py; aqui só pula
