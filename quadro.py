@@ -147,6 +147,14 @@ def pillow():
         base = [sys.executable, "-m", "pip", "install", "--quiet", "pillow"]
         if subprocess.run(base + ["--break-system-packages"]).returncode != 0:
             subprocess.run(base, check=True)
+        # pip pode instalar numa pasta que não existia quando o Python abriu (a do usuário), e aí o import
+        # não acha (02/12: quadro quebrou assim no 1º dia com post). Põe a pasta no caminho e limpa o cache
+        import importlib
+        import site
+        for pasta in [site.getusersitepackages(), *site.getsitepackages()]:
+            if pasta not in sys.path:
+                site.addsitedir(pasta)
+        importlib.invalidate_caches()
     from PIL import Image, ImageDraw, ImageFont, ImageOps
     return Image, ImageDraw, ImageFont, ImageOps
 
