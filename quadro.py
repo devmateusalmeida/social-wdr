@@ -331,6 +331,26 @@ def gerar(dia, pasta, filas=None, teste=False):
     return saida
 
 
+def avisar_falha(registro, hoje, erro, salvar_json):
+    """Quadro quebrou montando a imagem (02/12: passou a manhã quebrando sem ninguém saber). Manda um texto
+    curto pra lista _avisos, uma vez por dia (data em "falha_avisada"), e segue tentando a cada volta"""
+    if registro.get("falha_avisada") == hoje:
+        return
+    import aprovacao
+    texto = (f"Quadro de hoje ({hoje[8:10]}/{hoje[5:7]}) falhou e não saiu: {type(erro).__name__}. "
+             "O robô segue publicando normal e tenta de novo a cada volta. Olhar o passo do quadro no registro.")
+    lista = json.loads((RAIZ / "aprovacao.json").read_text(encoding="utf-8")).get("_avisos", [])
+    certos = 0
+    for numero in lista:
+        try:
+            aprovacao.pedir("sendMessage", chat_id=numero, text=texto)
+            certos += 1
+        except aprovacao.ErroTelegram as e:
+            print(f"Quadro: não consegui avisar a falha pra uma pessoa da lista ({e})")
+    if certos:
+        salvar_json(ARQUIVO, lambda d: d.update({"falha_avisada": hoje}), f"quadro: {hoje} falhou, aviso mandado")
+
+
 def no_github():
     """Volta do robô: decide, manda e grava a data. Erro aqui nunca para a publicação"""
     sys.path.insert(0, str(RAIZ))
@@ -345,7 +365,11 @@ def no_github():
     git("config", "user.name", "publicador")
     git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     import tempfile
-    envios = gerar(agora.date(), Path(tempfile.mkdtemp()))
+    try:
+        envios = gerar(agora.date(), Path(tempfile.mkdtemp()))
+    except Exception as e:
+        avisar_falha(registro, hoje, e, salvar_json)
+        raise
     certos = 0
     for arq, legenda in envios:
         certos += mandar(arq, legenda)
