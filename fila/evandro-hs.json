@@ -129,14 +129,16 @@
       "quando": "2026-12-04T18:00:00-03:00",
       "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/evandro-hs/story-2026-12-04.jpg",
       "legenda": "",
-      "situacao": "publicando",
+      "situacao": "publicado",
       "tentativas": 0,
       "aprovado_por": "cliente, pela página do mês",
       "aprovado_em": "2026-11-30T13:50:45-03:00",
       "origem_aprovacao": "pagina-do-mes",
       "origem": "clientes/evandro-hs/lotes/v2/semana-2026-11-30/story-12-04.jpg",
       "enviado_em": "2026-11-30T13:50:59.749343-03:00",
-      "caixa": "18655590319033984"
+      "caixa": "18655590319033984",
+      "instagram_id": "18117633743128883",
+      "publicado_em": "2026-12-04T18:01:12.164791-03:00"
     },
     {
       "id": "2026-12-07-carrossel",
