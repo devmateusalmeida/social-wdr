@@ -408,7 +408,9 @@
       "aprovado_em": "2026-12-06T00:11:00-03:00",
       "origem": "clientes/teste-aloe/lotes/reels-ensaio/r2-bar-capa.jpg",
       "origem_video": "clientes/teste-aloe/lotes/reels-ensaio/r2-bar.mp4",
-      "enviado_em": "2026-12-06T00:11:00-03:00"
+      "enviado_em": "2026-12-06T00:11:00-03:00",
+      "caixa": "18090609449534742",
+      "caixa_em": "2026-12-06T00:30:23.921190-03:00"
     }
   ]
 }
