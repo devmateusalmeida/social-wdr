@@ -52,7 +52,7 @@ NOMES = {
     "teste-livro": "Livro (teste)",
     "leandro-gedoz": "Leandro Gedoz",
 }
-ORDEM_TIPO = {"feed": 0, "carrossel": 1, "story": 2}
+ORDEM_TIPO = {"feed": 0, "carrossel": 1, "reels": 2, "story": 3}
 DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 # post que não sai do jeito que está: marca no quadro pra ninguém repassar como certo
 MARCAS = {
@@ -201,7 +201,7 @@ class Pincel:
         return self.ImageOps.fit(img.convert("RGB"), (largura, altura), self.Image.LANCZOS)
 
 
-PROPORCAO = {"story": 16 / 9, "feed": 5 / 4, "carrossel": 5 / 4}  # altura / largura
+PROPORCAO = {"story": 16 / 9, "feed": 5 / 4, "carrossel": 5 / 4, "reels": 16 / 9}  # altura / largura (no reels, a capa)
 LARGURA = 1080
 MARGEM = 64
 

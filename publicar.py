@@ -19,6 +19,17 @@ números salvos na fila ("slides preparados"). Com todos prontos, a caixa do
 álbum (media_type CAROUSEL, children e a legenda) é a "caixa" de sempre:
 salva antes de soltar, e a trava contra post duplicado é a mesma. Slide sozinho
 nunca vai pro ar. Slide que deu erro ou venceu (24 h) é refeito do zero.
+Reels (06/12/2026, tipo "reels"): "video" é o MP4 no Pages e "imagem" a capa
+que o cliente aprovou (vai como cover_url), com a legenda. Uma caixa só, como
+o feed, mas o vídeo demora: a hora da caixa fica salva ("caixa_em") junto com
+o número, e o robô confere o status_code uma vez por minuto até 5 min contados
+dali, mesmo que a volta caia e a seguinte continue. FINISHED solta; passou dos
+5 min, ERROR ou EXPIRED gastam uma tentativa e a caixa é largada (nunca foi
+solta, então não tem como sair duas vezes) pra próxima volta pedir outra.
+Formato que a Meta recusa (2207026) vira "erro" direto, porque pedir de novo
+não resolve. A espera de vídeo para aos 6 min de volta (o job tem 10 com o
+quadro) e segue na seguinte. share_to_feed e Reel de teste (trial_params)
+não vão no pedido: anotados no formatos/reels-texto-sobre-video.md.
 Antes de pedir a caixa, confere se a arte está no Pages: com 404 (build
 atrasado ou falho) espera a volta seguinte sem gastar tentativa e avisa se
 continuar. Um cliente com problema (fila quebrada, horário sem fuso) avisa e
@@ -92,10 +103,30 @@ TENTATIVAS = 6  # com volta a cada 5 min, uns 30 min de insistência (eram 3 vol
 TOKENS = RAIZ / "tokens.json"
 RENOVAR_COM = timedelta(days=30)
 PARADO = timedelta(minutes=30)
+# Reels: a Meta pede conferir o status_code uma vez por minuto por até 5 min antes do media_publish
+VIDEO_ESPERA = timedelta(minutes=5)
+VIDEO_INTERVALO = 60
+VOLTA_MAXIMA = timedelta(minutes=6)  # o job tem 10 min junto com o quadro: espera de vídeo para aqui
+# subcódigo que vem no campo status da caixa com ERROR: formato de vídeo (2207026) e tipo de mídia desconhecido
+# (2207023) não se resolvem pedindo de novo (tabela de erros da Meta, lida em 06/12/2026)
+VIDEO_RECUSADO = ("2207026", "2207023")
+INICIO_VOLTA = None  # o main marca; sem ele (testes chamando o processar direto) não tem limite de volta
+
+
+def agora_br():
+    return datetime.now(BRASILIA)
 
 
 class ErroMeta(Exception):
     pass
+
+
+class ErroVideo(ErroMeta):
+    """A caixa do vídeo não serve mais (recusada, vencida ou passou dos 5 min): a próxima volta pede outra.
+    definitivo: a Meta recusou o arquivo em si, então nem adianta tentar de novo"""
+    def __init__(self, texto, definitivo=False):
+        super().__init__(texto)
+        self.definitivo = definitivo
 
 
 def pedir(url, dados=None, **params):
@@ -342,6 +373,36 @@ def preparar_album(item, slides, conta):
                         "access_token": conta["token"]})["id"]
 
 
+def preparar_reels(item, conta):
+    """Caixa do Reel. Sem share_to_feed (fica o padrão da Meta) e sem trial_params, de propósito por enquanto"""
+    return pedir(f"{conta['api']}/{conta['dono']}/media",
+                 dados={"media_type": "REELS", "video_url": item["video"], "cover_url": item["imagem"],
+                        "caption": item["legenda"], "access_token": conta["token"]})["id"]
+
+
+def esperar_video(item, caixa, conta):
+    """True com o vídeo processado. Confere uma vez por minuto até 5 min contados da criação da caixa (caixa_em,
+    salva na fila, então vale entre voltas). False: a volta já passou do limite, segue na próxima"""
+    criada = datetime.fromisoformat(item.get("caixa_em") or agora_br().isoformat())
+    while True:
+        r = pedir(f"{conta['api']}/{caixa}", fields="status_code,status", access_token=conta["token"])
+        status = r.get("status_code")
+        if status == "FINISHED":
+            return True
+        if status in ("ERROR", "EXPIRED"):
+            detalhe = r.get("status") or status
+            raise ErroVideo(f"a Meta recusou o vídeo ({detalhe})" if status == "ERROR" else
+                            "a caixa do vídeo venceu antes de sair (EXPIRED)",
+                            definitivo=any(c in str(detalhe) for c in VIDEO_RECUSADO))
+        agora = agora_br()
+        if agora - criada >= VIDEO_ESPERA:
+            raise ErroVideo(f"a Meta passou de {int(VIDEO_ESPERA.total_seconds() // 60)} min processando o vídeo "
+                            f"({status or 'sem status'})")
+        if INICIO_VOLTA and agora - INICIO_VOLTA >= VOLTA_MAXIMA:
+            return False
+        time.sleep(VIDEO_INTERVALO)
+
+
 def processar(cliente, item, conta, agora):
     """Leva um item até publicado. Devolve um aviso quando precisa de alguém"""
     def marcar(mudancas, mensagem, esperado=None):
@@ -371,7 +432,9 @@ def processar(cliente, item, conta, agora):
                 marcar({"situacao": "atrasado"}, "atrasado, não publicado")
                 return aviso(f"atrasado|{nome}", f"{nome}: {atraso.total_seconds() / 3600:.1f} h atrasado, "
                                                  f"ficou sem publicar pra alguém decidir")
-            sumiu = next((u for u in item.get("imagens") or [item.get("imagem")] if u and arte_sumiu(u)), None)
+            # no Reels confere a capa e o vídeo; nos outros a mesma lista de antes
+            urls = item.get("imagens") or [item.get("imagem")] + ([item["video"]] if item.get("video") else [])
+            sumiu = next((u for u in urls if u and arte_sumiu(u)), None)
             if sumiu:
                 print(f"{nome}: a arte ainda não está no Pages ({sumiu.rsplit('/', 1)[-1]}), tento na próxima volta")
                 return aviso(f"pages|{nome}", f"{nome}: a arte {sumiu.rsplit('/', 1)[-1]} não está no Pages, então a "
@@ -390,11 +453,16 @@ def processar(cliente, item, conta, agora):
                     print(f"{nome}: a Meta ainda está processando os slides, segue na próxima volta")
                     return None
                 caixa = preparar_album(item, slides, conta)
+            elif item["tipo"] == "reels":
+                caixa = preparar_reels(item, conta)
             else:
                 caixa = preparar(item, conta)
-            if not marcar({"caixa": caixa}, "caixa preparada"):
+            # Reels guarda também a hora da caixa: os 5 min de espera contam dali, mesmo se a volta cair
+            junto = {"caixa_em": agora_br().isoformat()} if item["tipo"] == "reels" else {}
+            if not marcar({"caixa": caixa, **junto}, "caixa preparada"):
                 return None  # sem o número salvo não solta; a caixa some sozinha em 24 h
-        if not esperar(caixa, conta):
+        pronto = esperar_video(item, caixa, conta) if item["tipo"] == "reels" else esperar(caixa, conta)
+        if not pronto:
             print(f"{nome}: a Meta ainda está processando, segue na próxima volta")
             return None
         post = pedir(f"{conta['api']}/{conta['dono']}/media_publish",
@@ -404,10 +472,16 @@ def processar(cliente, item, conta, agora):
         print(f"{nome}: publicado")
     except ErroMeta as e:
         tentativas = item.get("tentativas", 0) + 1
-        final = tentativas >= TENTATIVAS
-        marcar({"situacao": "erro" if final else "publicando", "tentativas": tentativas,
-                "ultimo_erro": str(e)}, f"falhou ({tentativas}ª vez)")
+        definitivo = getattr(e, "definitivo", False)
+        final = tentativas >= TENTATIVAS or definitivo
+        mudancas = {"situacao": "erro" if final else "publicando", "tentativas": tentativas, "ultimo_erro": str(e)}
+        if isinstance(e, ErroVideo):  # caixa de vídeo que não serve: larga (nunca foi solta) e a próxima pede outra
+            mudancas.update(caixa=None, caixa_em=None)
+        marcar(mudancas, f"falhou ({tentativas}ª vez)")
         print(f"{nome}: falhou ({tentativas}ª vez): {e}")
+        if definitivo:
+            return aviso(f"erro|{nome}", f"{nome}: {e}. Pedir de novo não resolve: conferir o MP4 com o que a Meta "
+                                         f"aceita (formatos/reels-texto-sobre-video.md) e pôr o item de volta na fila")
         if final:
             return aviso(f"erro|{nome}", f"{nome}: desistiu depois de {TENTATIVAS} tentativas. Último erro: {e}")
     return None
@@ -459,6 +533,8 @@ def main():
     git("config", "user.name", "publicador")
     git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     agora = datetime.now(BRASILIA)
+    global INICIO_VOLTA
+    INICIO_VOLTA = agora
 
     avisos, tokens = robo_parado(agora), {}
     # aprovações primeiro, pra um clique de 8h55 já valer na volta das 9h
