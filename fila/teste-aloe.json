@@ -338,6 +338,34 @@
       "publicado_em": "2026-11-22T12:00:45.436509-03:00"
     },
     {
+      "id": "2026-11-30-ensaio-bm-carrossel",
+      "tipo": "carrossel",
+      "imagens": [
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-1.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-2.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-3.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-4.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-5.jpg"
+      ],
+      "legenda": "Perdeu alguma dica da semana? 🌿\n\nA gente juntou as três aqui, na ordem pra começar:\n✅ Gel transparente nas pontas, antes de lavar\n✅ Quase todo água, por isso hidrata\n✅ Teste numa área pequena antes\n\nArraste pro lado e salva o post pra ter à mão.\n\nO gel de babosa que a gente indica está no link da bio.\n\n#babosa #aloevera #cabelosaudavel #cuidadoscapilares #cabelonatural",
+      "quando": "2026-11-30T12:45:00-03:00",
+      "situacao": "publicado",
+      "tentativas": 0,
+      "aprovado_por": "Mateus (ensaio do caminho da BM)",
+      "aprovado_em": "2026-11-30T12:19:43.201700-03:00",
+      "enviado_em": "2026-11-30T12:19:43.201700-03:00",
+      "caixas_dos_slides": [
+        "18089674583534742",
+        "18089674607534742",
+        "18089674625534742",
+        "18089674646534742",
+        "18089674664534742"
+      ],
+      "caixa": "18089674688534742",
+      "instagram_id": "18174877531466157",
+      "publicado_em": "2026-11-30T12:46:18.724770-03:00"
+    },
+    {
       "id": "2026-11-30-ensaio-bm-feed",
       "tipo": "feed",
       "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/feed-2026-11-06.jpg",
@@ -368,34 +396,6 @@
       "publicado_em": "2026-11-30T12:45:44.146355-03:00"
     },
     {
-      "id": "2026-11-30-ensaio-bm-carrossel",
-      "tipo": "carrossel",
-      "imagens": [
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-1.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-2.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-3.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-4.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2026-11-08-5.jpg"
-      ],
-      "legenda": "Perdeu alguma dica da semana? 🌿\n\nA gente juntou as três aqui, na ordem pra começar:\n✅ Gel transparente nas pontas, antes de lavar\n✅ Quase todo água, por isso hidrata\n✅ Teste numa área pequena antes\n\nArraste pro lado e salva o post pra ter à mão.\n\nO gel de babosa que a gente indica está no link da bio.\n\n#babosa #aloevera #cabelosaudavel #cuidadoscapilares #cabelonatural",
-      "quando": "2026-11-30T12:45:00-03:00",
-      "situacao": "publicado",
-      "tentativas": 0,
-      "aprovado_por": "Mateus (ensaio do caminho da BM)",
-      "aprovado_em": "2026-11-30T12:19:43.201700-03:00",
-      "enviado_em": "2026-11-30T12:19:43.201700-03:00",
-      "caixas_dos_slides": [
-        "18089674583534742",
-        "18089674607534742",
-        "18089674625534742",
-        "18089674646534742",
-        "18089674664534742"
-      ],
-      "caixa": "18089674688534742",
-      "instagram_id": "18174877531466157",
-      "publicado_em": "2026-11-30T12:46:18.724770-03:00"
-    },
-    {
       "id": "2026-12-06-ensaio-reels",
       "tipo": "reels",
       "quando": "2026-12-06T00:26:00-03:00",
@@ -413,6 +413,104 @@
       "caixa_em": "2026-12-06T00:30:23.921190-03:00",
       "instagram_id": "18144222937675773",
       "publicado_em": "2026-12-06T00:31:33.478131-03:00"
+    },
+    {
+      "id": "2027-01-07-feed",
+      "tipo": "feed",
+      "quando": "2027-01-07T12:00:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/feed-2027-01-07.jpg",
+      "legenda": "🌿 O gel da babosa tem cerca de 200 compostos, e na cosmética ele é usado sobretudo pela ação hidratante.\n\nNos dias de calor e suor, dá pra levar esse gel pra raiz antes de lavar.\n\nAntes, faça um teste: passe um pouco numa área pequena da pele e veja se não irrita. Pele sensível pode reagir.\n\nTudo certo? Espalhe o gel transparente com os dedos no couro cabeludo, espere um pouco e lave como sempre.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: a gente ganha uma comissão se você comprar por ele.\n\n#babosa #aloevera #courocabeludo #cuidadocapilar #cabelonatural",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-04/feed-01-07.jpg",
+      "enviado_em": "2026-12-06T14:58:59.125874-03:00"
+    },
+    {
+      "id": "2027-01-07-story",
+      "tipo": "story",
+      "quando": "2027-01-07T12:00:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2027-01-07.jpg",
+      "legenda": "",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-04/story-01-07.jpg",
+      "enviado_em": "2026-12-06T14:58:59.126875-03:00"
+    },
+    {
+      "id": "2027-01-16-reels",
+      "tipo": "reels",
+      "quando": "2027-01-16T12:00:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/reels-2027-01-16-capa.jpg",
+      "video": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/reels-2027-01-16.mp4",
+      "legenda": "Em que semana de janeiro a rotina nova do cabelo ficou pra trás?\n\nSe foi depois de passar babosa uma ou duas vezes e não ver diferença, dá pra entender.\n\nNa cosmética, a babosa é usada pela ação hidratante. E hidratação pede repetição: o que conta é voltar a passar toda semana.\n\nEscolhe um dia fixo, passa o gel transparente nas pontas antes de lavar e repete no sábado seguinte também.\n\nO gel de babosa que a gente indica está no link da bio. É link de afiliado da Amazon: a gente ganha uma comissão se você comprar por ele.\n\n#babosa #aloevera #cuidadocapilar #rotinacapilar #cabeloseco",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-11/reels-01-16-capa.jpg",
+      "origem_video": "clientes/teste-aloe/lotes/semana-2027-01-11/reels-01-16.mp4",
+      "enviado_em": "2026-12-06T14:58:59.127876-03:00"
+    },
+    {
+      "id": "2027-01-16-story",
+      "tipo": "story",
+      "quando": "2027-01-16T12:00:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2027-01-16.jpg",
+      "legenda": "",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-11/story-01-16.jpg",
+      "enviado_em": "2026-12-06T14:58:59.133881-03:00"
+    },
+    {
+      "id": "2027-01-28-carrossel",
+      "tipo": "carrossel",
+      "quando": "2027-01-28T12:00:00-03:00",
+      "imagens": [
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-28-1.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-28-2.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-28-3.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-28-4.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-28-5.jpg"
+      ],
+      "legenda": "Muita gente só lembra da babosa quando o cabelo já virou palha, e no resto da semana esquece dela. 🌿\n\nNo verão, dá pra espalhar o gel pelos dias: antes de lavar, no condicionador e na raiz, sempre depois do teste numa área pequena.\n\nArrasta pra ver em que dia vai cada um e salva pra montar a sua semana.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: se você comprar por ele, a conta ganha uma comissão.\n\n#babosa #aloevera #cabeloressecado #rotinacapilar #cuidadocapilar",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origens": [
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-28-1.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-28-2.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-28-3.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-28-4.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-28-5.jpg"
+      ],
+      "enviado_em": "2026-12-06T14:58:59.134883-03:00"
+    },
+    {
+      "id": "2027-01-28-story",
+      "tipo": "story",
+      "quando": "2027-01-28T12:00:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2027-01-28.jpg",
+      "legenda": "",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-06T14:58:38-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-25/story-01-28.jpg",
+      "enviado_em": "2026-12-06T14:58:59.137885-03:00"
     }
   ]
 }
