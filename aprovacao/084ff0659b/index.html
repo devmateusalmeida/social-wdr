@@ -96,6 +96,11 @@
     font: 500 14px var(--texto); color: var(--branco); cursor: pointer;
   }
   .ver-video + video { display: block; width: 100%; max-width: calc(56vh * 9 / 16); margin: 10px auto 0; background: #000; }
+  /* slide de vídeo do carrossel (09/12/2026): etiqueta pequena na grade; no post o slide toca mudo em loop */
+  .bloco .etq-video {
+    position: absolute; right: 3px; top: 27px; background: rgba(11,10,10,.78); color: var(--branco);
+    font-family: var(--mono); font-size: 10.5px; padding: 2px 5px;
+  }
   .bloco .nova {
     position: absolute; left: 0; right: 0; bottom: 0; background: var(--acento-botao); color: #fff;
     font-family: var(--titulo); font-size: 12px; font-weight: 600; padding: 3px 6px; text-align: center;
@@ -142,6 +147,7 @@
   .fotos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: var(--alto); scrollbar-width: none; }
   .fotos::-webkit-scrollbar { display: none; }
   .fotos img { flex: 0 0 100%; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; scroll-snap-align: center; display: block; }
+  .fotos video { flex: 0 0 100%; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; scroll-snap-align: center; display: block; background: #000; }
   /* cantos de visor de câmera enquanto grava (o mesmo do logo e do site da WDR) */
   .moldura::before, .moldura::after {
     content: ""; position: absolute; z-index: 2; width: 34px; height: 34px; border: 0 solid var(--acento);
@@ -378,7 +384,7 @@
 // Página do mês, fluxo novo (22/11). O HTML só tem os posts; em que etapa o mês está vem do Worker
 // (GET /estado), perguntado a cada poucos segundos. A chave vem no fim do link (#c= cliente, #w= William),
 // fora do arquivo: quem achar esta página no repositório não consegue gravar nem aprovar.
-const DADOS = {"cliente": "Aloe Vita", "mes": "janeiro", "clienteId": "teste-aloe", "mesId": "2027-01", "caixa": "https://caixa-aprovacao.aprovacao-wdr.workers.dev", "posts": [{"id": "2027-01-07", "dia": "qui", "data": "07/01", "hora": "12h", "tipo": "feed", "imagens": ["https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-07-1.jpg"], "legenda": "🌿 O gel da babosa tem cerca de 200 compostos, e na cosmética ele é usado sobretudo pela ação hidratante.\n\nNos dias de calor e suor, dá pra levar esse gel pra raiz antes de lavar.\n\nAntes, faça um teste: passe um pouco numa área pequena da pele e veja se não irrita. Pele sensível pode reagir.\n\nTudo certo? Espalhe o gel transparente com os dedos no couro cabeludo, espere um pouco e lave como sempre.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: a gente ganha uma comissão se você comprar por ele.\n\n#babosa #aloevera #courocabeludo #cuidadocapilar #cabelonatural", "ideia": "29/11"}, {"id": "2027-01-16", "dia": "sáb", "data": "16/01", "hora": "12h", "tipo": "reels", "imagens": ["https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-16-1.jpg"], "legenda": "Em que semana de janeiro a rotina nova do cabelo ficou pra trás?\n\nSe foi depois de passar babosa uma ou duas vezes e não ver diferença, dá pra entender.\n\nNa cosmética, a babosa é usada pela ação hidratante. E hidratação pede repetição: o que conta é voltar a passar toda semana.\n\nEscolhe um dia fixo, passa o gel transparente nas pontas antes de lavar e repete no sábado seguinte também.\n\nO gel de babosa que a gente indica está no link da bio. É link de afiliado da Amazon: a gente ganha uma comissão se você comprar por ele.\n\n#babosa #aloevera #cuidadocapilar #rotinacapilar #cabeloseco", "video": "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-16-video.mp4"}, {"id": "2027-01-28", "dia": "qui", "data": "28/01", "hora": "12h", "tipo": "carrossel", "imagens": ["https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-28-1.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-28-2.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-28-3.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-28-4.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-28-5.jpg"], "legenda": "Muita gente só lembra da babosa quando o cabelo já virou palha, e no resto da semana esquece dela. 🌿\n\nNo verão, dá pra espalhar o gel pelos dias: antes de lavar, no condicionador e na raiz, sempre depois do teste numa área pequena.\n\nArrasta pra ver em que dia vai cada um e salva pra montar a sua semana.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: se você comprar por ele, a conta ganha uma comissão.\n\n#babosa #aloevera #cabeloressecado #rotinacapilar #cuidadocapilar", "ideia": "29/11"}], "caixinha": {"usados": 1, "guardados": 2, "fora": 1}};
+const DADOS = {"cliente": "Aloe Vita", "mes": "janeiro", "clienteId": "teste-aloe", "mesId": "2027-01", "caixa": "https://caixa-aprovacao.aprovacao-wdr.workers.dev", "posts": [{"id": "2027-01-30", "dia": "sáb", "data": "30/01", "hora": "12h", "tipo": "carrossel", "imagens": ["https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-1.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-2.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-3.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-4.jpg", "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-5.jpg"], "legenda": "Você corta uma folha do pé de babosa, abre ali mesmo e já vai passar no cabelo. 🌿\n\nAntes disso, olha a borda da folha: a parte amarela perto da casca pode irritar a pele.\n\nNo carrossel estão as três dúvidas que mais aparecem em vídeo de babosa, respondidas com o que os artigos dizem. Salva pra mostrar pra quem te mandou a dica.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: se você comprar por ele, a conta ganha uma comissão.\n\n#babosa #aloevera #cuidadocapilar #cabelonatural #dicasdecabelo", "videos": {"2": "https://devmateusalmeida.github.io/social-wdr/aprovacao/084ff0659b/img/01-30-2-video.mp4"}}], "caixinha": {"usados": 1, "guardados": 2, "fora": 1}};
 const $ = (id) => document.getElementById(id);
 const frag = new URLSearchParams(location.hash.slice(1));
 const W = !!frag.get("w");
@@ -544,15 +550,31 @@ const visivel = new IntersectionObserver((entradas) => {
   entradas.forEach((e) => { if (e.isIntersecting) { postAtual = +e.target.dataset.i; atualizar(); } });
 }, { root: $("lista"), threshold: 0.55 });
 
+// slide de vídeo do carrossel (09/12/2026): toca mudo em loop só quando está na tela, pro cliente e pro William
+const videoDoSlide = (p, k) => (p.videos || {})[String(k + 1)] || "";
+const tocaVideo = new IntersectionObserver((entradas) => {
+  entradas.forEach((e) => {
+    const v = e.target;
+    if (e.isIntersecting && v.getAttribute("src")) { const t = v.play(); if (t) t.catch(() => {}); } else v.pause();
+  });
+}, { threshold: 0.6 });
+function trocarVideo(v, src, poster) {
+  v.poster = poster;
+  if (src) { if (v.getAttribute("src") !== src) v.src = src; const t = v.play(); if (t) t.catch(() => {}); }
+  else { v.pause(); v.removeAttribute("src"); v.load(); }   // "Como era": mostra a imagem de antes parada
+}
+
 function montarPosts() {
   $("grade").innerHTML = "";
   $("lista").innerHTML = "";
   visivel.disconnect();
+  tocaVideo.disconnect();
   posts.forEach((p, i) => {
     const b = document.createElement("button");
     b.className = "bloco";
     b.innerHTML = '<img alt="" src="' + esc(p.imagens[0]) + '">' +
       (ehReel(p) ? iconeReel : p.imagens.length > 1 ? iconeVarias : "") +
+      (p.videos ? '<span class="etq-video">vídeo</span>' : "") +
       '<span class="dia">' + esc(p.dia + " " + p.data) + "</span>" +
       (p.antes ? '<span class="nova">versão nova</span>' : "");
     b.onclick = () => abrirVisor(i);
@@ -561,7 +583,10 @@ function montarPosts() {
     const s = document.createElement("article");
     s.className = "post";
     s.dataset.i = i;
-    const fotos = p.imagens.map((u) => '<img loading="lazy" alt="" src="' + esc(u) + '">').join("");
+    const fotos = p.imagens.map((u, k) => videoDoSlide(p, k)
+      ? '<video muted loop playsinline preload="metadata" aria-label="Slide ' + (k + 1) + ' em vídeo" poster="' + esc(u) +
+        '" src="' + esc(videoDoSlide(p, k)) + '" data-video="' + esc(videoDoSlide(p, k)) + '"></video>'
+      : '<img loading="lazy" alt="" src="' + esc(u) + '">').join("");
     const pontos = p.imagens.length > 1
       ? '<div class="pontos">' + p.imagens.map((_, k) => '<i class="' + (k ? "" : "ativo") + '"></i>').join("") + "</div>" : "";
     // 23/11: o "versão nova" fica só no carimbo da arte, que muda junto com o Como era / Como ficou
@@ -592,7 +617,10 @@ function montarPosts() {
         botao.onclick = () => {
           const vendoAntes = botao.dataset.ver === "antes";
           const lista = vendoAntes ? p.antes : p.imagens;
-          s.querySelectorAll(".fotos img").forEach((img, k) => { img.src = lista[k] || lista[0]; });
+          s.querySelectorAll(".fotos > img, .fotos > video").forEach((el, k) => {
+            if (el.tagName === "VIDEO") trocarVideo(el, vendoAntes ? "" : el.dataset.video, lista[k] || lista[0]);
+            else el.src = lista[k] || lista[0];
+          });
           botoesEra.forEach((b) => { b.classList.toggle("ativo", b === botao); b.setAttribute("aria-pressed", String(b === botao)); });
           carimbo.textContent = vendoAntes ? "Como era antes" : "Versão nova";
           s.classList.toggle("vendo-antes", vendoAntes);
@@ -617,6 +645,7 @@ function montarPosts() {
     }, { passive: true });
     $("lista").appendChild(s);
     visivel.observe(s);
+    s.querySelectorAll(".fotos > video").forEach((v) => tocaVideo.observe(v));
   });
   aplicarFiltro();
   marcarGrade();
