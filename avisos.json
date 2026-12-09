@@ -1,3 +1,9 @@
 {
-  "abertos": {}
+  "abertos": {
+    "telegram-info": {
+      "tipo": "passageiro",
+      "visto": "2026-12-09T04:35:14.596792-03:00",
+      "texto": "Telegram: não consegui perguntar se a entrega na caixa está ok (sem conexão com o Telegram: <urlopen error [Errno 101] Network is unreachable>)"
+    }
+  }
 }
