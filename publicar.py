@@ -30,6 +30,12 @@ Formato que a Meta recusa (2207026) vira "erro" direto, porque pedir de novo
 não resolve. A espera de vídeo para aos 6 min de volta (o job tem 10 com o
 quadro) e segue na seguinte. share_to_feed e Reel de teste (trial_params)
 não vão no pedido: anotados no formatos/reels-texto-sobre-video.md.
+Carrossel com slide de vídeo (09/12/2026, "videos": {"2": url} no item): a
+caixa daquele slide vai com media_type VIDEO e video_url, sem legenda. A hora
+dos slides fica salva ("slides_em") junto com caixas_dos_slides e a espera é a
+do Reels (uma vez por minuto, até 5 min contados dali, valendo entre voltas);
+passou, ERROR ou EXPIRED largam os slides e a próxima volta pede outros; 2207026
+e 2207023 viram "erro" direto. Carrossel sem "videos" anda como antes.
 Antes de pedir a caixa, confere se a arte está no Pages: com 404 (build
 atrasado ou falho) espera a volta seguinte sem gastar tentativa e avisa se
 continuar. Um cliente com problema (fila quebrada, horário sem fuso) avisa e
@@ -110,6 +116,9 @@ VOLTA_MAXIMA = timedelta(minutes=6)  # o job tem 10 min junto com o quadro: espe
 # subcódigo que vem no campo status da caixa com ERROR: formato de vídeo (2207026) e tipo de mídia desconhecido
 # (2207023) não se resolvem pedindo de novo (tabela de erros da Meta, lida em 06/12/2026)
 VIDEO_RECUSADO = ("2207026", "2207023")
+# slide de vídeo no carrossel (09/12/2026): thumb_offset existe "pra vídeos" na documentação, sem exemplo em carrossel.
+# Fica desligado (None) até o ensaio confirmar; ligado, vai em milissegundos na caixa do slide de vídeo
+THUMB_OFFSET = None
 INICIO_VOLTA = None  # o main marca; sem ele (testes chamando o processar direto) não tem limite de volta
 
 
@@ -361,10 +370,51 @@ def esperar_todas(caixas, conta):
 
 
 def preparar_slides(item, conta):
-    """Uma caixa por slide, na ordem. Sem legenda: a legenda vai no álbum"""
-    return [pedir(f"{conta['api']}/{conta['dono']}/media",
-                  dados={"image_url": imagem, "is_carousel_item": "true", "access_token": conta["token"]})["id"]
-            for imagem in item["imagens"]]
+    """Uma caixa por slide, na ordem. Sem legenda: a legenda vai no álbum.
+    Slide de vídeo (09/12/2026, "videos": {"2": url} no item): a caixa daquele slide vai com media_type VIDEO e
+    video_url. A Meta não tem regra própria de vídeo em carrossel (vale a do Reels), recorta pela proporção do
+    primeiro item e cover_url é só do Reels; thumb_offset fica atrás do THUMB_OFFSET, desligado até o ensaio"""
+    videos = item.get("videos") or {}
+    caixas = []
+    for n, imagem in enumerate(item["imagens"], 1):
+        if str(n) in videos:
+            dados = {"media_type": "VIDEO", "video_url": videos[str(n)], "is_carousel_item": "true",
+                     "access_token": conta["token"]}
+            if THUMB_OFFSET is not None:
+                dados["thumb_offset"] = str(THUMB_OFFSET)
+        else:
+            dados = {"image_url": imagem, "is_carousel_item": "true", "access_token": conta["token"]}
+        caixas.append(pedir(f"{conta['api']}/{conta['dono']}/media", dados=dados)["id"])
+    return caixas
+
+
+def esperar_slides_com_video(item, slides, conta):
+    """Carrossel com slide de vídeo: confere o status de todos os slides uma vez por minuto até 5 min contados da
+    criação deles (slides_em, salvo na fila junto com caixas_dos_slides, então vale entre voltas), como o Reels.
+    True com todos FINISHED; False quando a volta passou do limite (segue na próxima). ERROR, EXPIRED ou os 5 min
+    viram ErroVideo: o item larga os slides e a próxima volta pede outros"""
+    criados = datetime.fromisoformat(item.get("slides_em") or agora_br().isoformat())
+    while True:
+        faltam = []
+        for s in slides:
+            r = pedir(f"{conta['api']}/{s}", fields="status_code,status", access_token=conta["token"])
+            status = r.get("status_code")
+            if status in ("ERROR", "EXPIRED"):
+                detalhe = r.get("status") or status
+                raise ErroVideo(f"a Meta recusou um slide do carrossel ({detalhe})" if status == "ERROR" else
+                                "um slide do carrossel venceu antes de sair (EXPIRED)",
+                                definitivo=any(c in str(detalhe) for c in VIDEO_RECUSADO))
+            if status != "FINISHED":
+                faltam.append(status)
+        if not faltam:
+            return True
+        agora = agora_br()
+        if agora - criados >= VIDEO_ESPERA:
+            raise ErroVideo(f"a Meta passou de {int(VIDEO_ESPERA.total_seconds() // 60)} min processando o slide de "
+                            f"vídeo ({faltam[0] or 'sem status'})")
+        if INICIO_VOLTA and agora - INICIO_VOLTA >= VOLTA_MAXIMA:
+            return False
+        time.sleep(VIDEO_INTERVALO)
 
 
 def preparar_album(item, slides, conta):
@@ -426,14 +476,22 @@ def processar(cliente, item, conta, agora):
             if status in ("ERROR", "EXPIRED"):
                 caixa = None
                 item["caixas_dos_slides"] = None  # álbum vencido: os slides também, refaz tudo
+                if item.get("videos"):
+                    # 09/12: com slide de vídeo a espera dos slides novos pode passar da volta; sem gravar, a volta
+                    # seguinte via o álbum velho de novo, jogava fora os slides em processamento e não saía disso
+                    if not marcar({"caixa": None, "caixas_dos_slides": None, "slides_em": None},
+                                  "álbum vencido, refaz os slides"):
+                        return None
         if not caixa:
             atraso = agora - datetime.fromisoformat(item["quando"])
             if atraso > ATRASO_MAXIMO:
                 marcar({"situacao": "atrasado"}, "atrasado, não publicado")
                 return aviso(f"atrasado|{nome}", f"{nome}: {atraso.total_seconds() / 3600:.1f} h atrasado, "
                                                  f"ficou sem publicar pra alguém decidir")
-            # no Reels confere a capa e o vídeo; nos outros a mesma lista de antes
-            urls = item.get("imagens") or [item.get("imagem")] + ([item["video"]] if item.get("video") else [])
+            # no Reels confere a capa e o vídeo, no carrossel os slides e o MP4 do slide de vídeo (09/12); nos outros
+            # a mesma lista de antes
+            urls = ((item["imagens"] + list((item.get("videos") or {}).values())) if item.get("imagens") else
+                    [item.get("imagem")] + ([item["video"]] if item.get("video") else []))
             sumiu = next((u for u in urls if u and arte_sumiu(u)), None)
             if sumiu:
                 print(f"{nome}: a arte ainda não está no Pages ({sumiu.rsplit('/', 1)[-1]}), tento na próxima volta")
@@ -442,14 +500,18 @@ def processar(cliente, item, conta, agora):
                                               f"Se continuar: GitHub > Actions > pages build and deployment > Re-run "
                                               f"do mais recente", "passageiro")
             if item["tipo"] == "carrossel":
+                com_video = bool(item.get("videos"))   # 09/12: slide de vídeo espera como o Reels
                 slides = item.get("caixas_dos_slides")
-                if slides and any(situacao_caixa(s, conta) in ("ERROR", "EXPIRED") for s in slides):
+                if slides and not com_video and any(situacao_caixa(s, conta) in ("ERROR", "EXPIRED") for s in slides):
                     slides = None
                 if not slides:
                     slides = preparar_slides(item, conta)
-                    if not marcar({"caixas_dos_slides": slides}, "slides preparados"):
+                    # com vídeo guarda a hora dos slides: os 5 min de espera contam dali, mesmo se a volta cair
+                    junto = {"slides_em": agora_br().isoformat()} if com_video else {}
+                    if not marcar({"caixas_dos_slides": slides, **junto}, "slides preparados"):
                         return None  # sem os números salvos não segue; os slides somem sozinhos em 24 h
-                if not esperar_todas(slides, conta):
+                pronto = esperar_slides_com_video(item, slides, conta) if com_video else esperar_todas(slides, conta)
+                if not pronto:
                     print(f"{nome}: a Meta ainda está processando os slides, segue na próxima volta")
                     return None
                 caixa = preparar_album(item, slides, conta)
@@ -476,12 +538,17 @@ def processar(cliente, item, conta, agora):
         final = tentativas >= TENTATIVAS or definitivo
         mudancas = {"situacao": "erro" if final else "publicando", "tentativas": tentativas, "ultimo_erro": str(e)}
         if isinstance(e, ErroVideo):  # caixa de vídeo que não serve: larga (nunca foi solta) e a próxima pede outra
-            mudancas.update(caixa=None, caixa_em=None)
+            if item["tipo"] == "carrossel":   # 09/12: no carrossel larga os slides, que é onde está o vídeo
+                mudancas.update(caixas_dos_slides=None, slides_em=None)
+            else:
+                mudancas.update(caixa=None, caixa_em=None)
         marcar(mudancas, f"falhou ({tentativas}ª vez)")
         print(f"{nome}: falhou ({tentativas}ª vez): {e}")
         if definitivo:
+            onde = ("formatos/carrossel-video/LEIAME.md" if item["tipo"] == "carrossel"
+                    else "formatos/reels-texto-sobre-video.md")
             return aviso(f"erro|{nome}", f"{nome}: {e}. Pedir de novo não resolve: conferir o MP4 com o que a Meta "
-                                         f"aceita (formatos/reels-texto-sobre-video.md) e pôr o item de volta na fila")
+                                         f"aceita ({onde}) e pôr o item de volta na fila")
         if final:
             return aviso(f"erro|{nome}", f"{nome}: desistiu depois de {TENTATIVAS} tentativas. Último erro: {e}")
     return None
