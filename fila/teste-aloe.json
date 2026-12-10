@@ -415,6 +415,54 @@
       "publicado_em": "2026-12-06T00:31:33.478131-03:00"
     },
     {
+      "id": "2027-01-30-carrossel",
+      "tipo": "carrossel",
+      "quando": "2026-12-09T21:15:00-03:00",
+      "imagens": [
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-1.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-2.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-3.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-4.jpg",
+        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-5.jpg"
+      ],
+      "videos": {
+        "2": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-2.mp4"
+      },
+      "legenda": "Você corta uma folha do pé de babosa, abre ali mesmo e já vai passar no cabelo. 🌿\n\nAntes disso, olha a borda da folha: a parte amarela perto da casca pode irritar a pele.\n\nNo carrossel estão as três dúvidas que mais aparecem em vídeo de babosa, respondidas com o que os artigos dizem. Salva pra mostrar pra quem te mandou a dica.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: se você comprar por ele, a conta ganha uma comissão.\n\n#babosa #aloevera #cuidadocapilar #cabelonatural #dicasdecabelo",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-09T21:05:26-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origens": [
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-1.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-2.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-3.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-4.jpg",
+        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-5.jpg"
+      ],
+      "origens_videos": {
+        "2": "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-2.mp4"
+      },
+      "enviado_em": "2026-12-09T21:12:25.446777-03:00",
+      "quando_pauta": "2027-01-30T12:00:00-03:00"
+    },
+    {
+      "id": "2027-01-30-story",
+      "tipo": "story",
+      "quando": "2026-12-09T21:15:00-03:00",
+      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2027-01-30.jpg",
+      "legenda": "",
+      "situacao": "aguardando",
+      "tentativas": 0,
+      "aprovado_por": "cliente, pela página do mês (ensaio)",
+      "aprovado_em": "2026-12-09T21:05:26-03:00",
+      "origem_aprovacao": "pagina-do-mes",
+      "origem": "clientes/teste-aloe/lotes/semana-2027-01-25/story-01-30.jpg",
+      "enviado_em": "2026-12-09T21:12:25.452788-03:00",
+      "quando_pauta": "2027-01-30T12:00:00-03:00"
+    },
+    {
       "id": "2027-01-07-feed",
       "tipo": "feed",
       "quando": "2027-01-07T12:00:00-03:00",
@@ -511,52 +559,6 @@
       "origem_aprovacao": "pagina-do-mes",
       "origem": "clientes/teste-aloe/lotes/semana-2027-01-25/story-01-28.jpg",
       "enviado_em": "2026-12-06T14:58:59.137885-03:00"
-    },
-    {
-      "id": "2027-01-30-carrossel",
-      "tipo": "carrossel",
-      "quando": "2027-01-30T12:00:00-03:00",
-      "imagens": [
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-1.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-2.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-3.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-4.jpg",
-        "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-5.jpg"
-      ],
-      "videos": {
-        "2": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/carrossel-2027-01-30-2.mp4"
-      },
-      "legenda": "Você corta uma folha do pé de babosa, abre ali mesmo e já vai passar no cabelo. 🌿\n\nAntes disso, olha a borda da folha: a parte amarela perto da casca pode irritar a pele.\n\nNo carrossel estão as três dúvidas que mais aparecem em vídeo de babosa, respondidas com o que os artigos dizem. Salva pra mostrar pra quem te mandou a dica.\n\nO gel de babosa que a gente indica está no link da bio. O link é de afiliado da Amazon: se você comprar por ele, a conta ganha uma comissão.\n\n#babosa #aloevera #cuidadocapilar #cabelonatural #dicasdecabelo",
-      "situacao": "aguardando",
-      "tentativas": 0,
-      "aprovado_por": "cliente, pela página do mês (ensaio)",
-      "aprovado_em": "2026-12-09T21:05:26-03:00",
-      "origem_aprovacao": "pagina-do-mes",
-      "origens": [
-        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-1.jpg",
-        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-2.jpg",
-        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-3.jpg",
-        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-4.jpg",
-        "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-5.jpg"
-      ],
-      "origens_videos": {
-        "2": "clientes/teste-aloe/lotes/semana-2027-01-25/carrossel-01-30-2.mp4"
-      },
-      "enviado_em": "2026-12-09T21:12:25.446777-03:00"
-    },
-    {
-      "id": "2027-01-30-story",
-      "tipo": "story",
-      "quando": "2027-01-30T12:00:00-03:00",
-      "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/teste-aloe/story-2027-01-30.jpg",
-      "legenda": "",
-      "situacao": "aguardando",
-      "tentativas": 0,
-      "aprovado_por": "cliente, pela página do mês (ensaio)",
-      "aprovado_em": "2026-12-09T21:05:26-03:00",
-      "origem_aprovacao": "pagina-do-mes",
-      "origem": "clientes/teste-aloe/lotes/semana-2027-01-25/story-01-30.jpg",
-      "enviado_em": "2026-12-09T21:12:25.452788-03:00"
     }
   ]
 }
