@@ -1,3 +1,9 @@
 {
-  "abertos": {}
+  "abertos": {
+    "telegram-ler": {
+      "tipo": "passageiro",
+      "visto": "2026-12-17T16:59:56.305598-03:00",
+      "texto": "Telegram: não consegui ler os cliques (sem conexão com a caixa do Cloudflare: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1081)>). Enquanto isso, nenhum clique de aprovação é gravado."
+    }
+  }
 }
