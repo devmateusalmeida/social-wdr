@@ -44,3 +44,16 @@ No PC, o `mes.py fila` aceita Reels quando o lote tem `reels-MM-DD.mp4` e
 MP4 com o que a Meta aceita (`fila.conferir_video`) e só deixa entrar se a capa
 for a imagem que a página do mês mostrou ao cliente. Testes:
 `sistema/teste_reels_publicador.py` e `sistema/teste_reels_fila.py`.
+
+**Carrossel com slide de vídeo** (09/12/2026, ensaio no aloe em 09/12, 21h17, conferido): o item de
+carrossel ganha `videos: {"2": url}` (o MP4 em `imagens/<cliente>/`, ao lado
+dos jpg). A caixa desse slide vai com `media_type=VIDEO`, `video_url` e
+`is_carousel_item=true`, sem legenda; os outros slides como sempre. A hora dos
+slides fica em `slides_em`, junto com `caixas_dos_slides`, e o robô confere o
+status de todos uma vez por minuto até 5 min contados dali (vale entre voltas,
+como o Reels). Passou, `ERROR` ou `EXPIRED`: gasta uma tentativa e larga os
+slides; 2207026 e 2207023 viram `erro` direto. A conferência do Pages inclui o
+MP4. `thumb_offset` fica atrás do `THUMB_OFFSET` (desligado, `None`) até o
+ensaio confirmar. Carrossel sem `videos` anda como antes. No PC: `mes.py fila`
+(MP4 conferido com os limites do slide, jpg do slide igual à página e quadro do
+MP4 igual ao jpg); detalhes em `formatos/carrossel-video/LEIAME.md`.
