@@ -456,6 +456,50 @@ const Rascunho = (() => {
     },
   };
 })();
+// Áudio guardado (23/12, ideia do William): o áudio gravado fica no aparelho (IndexedDB, que aguenta arquivo
+// grande) com o mesmo id de envio, até o Worker confirmar. Se o envio cai e a pessoa fecha a página, ao abrir o
+// link de novo a página oferece mandar o mesmo áudio (o id repetido não vira dois pedidos no Worker, M4).
+// Preso à rodada, igual ao Rascunho: o mês andou depois dele, é apagado. Sem IndexedDB, tudo segue como antes.
+const Guardado = (() => {
+  const chave = "audio|" + DADOS.clienteId + "|" + DADOS.mesId + "|" + PAPEL;
+  let pendente = Promise.resolve(false);
+  const abrir = () => new Promise((ok, falha) => {
+    const r = indexedDB.open("wdr-pagina", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("audios");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => falha(r.error);
+  });
+  async function op(modo, fn) {
+    const db = await abrir();
+    return new Promise((ok, falha) => {
+      const t = db.transaction("audios", modo);
+      const req = fn(t.objectStore("audios"));
+      t.oncomplete = () => { db.close(); ok(req.result); };
+      t.onerror = t.onabort = () => { db.close(); falha(t.error); };
+    });
+  }
+  return {
+    // devolve true se ficou guardado; quem apaga espera o guardar terminar (envio rápido não deixa sobra)
+    guardar(dados) {
+      pendente = (async () => {
+        const buf = await new Response(dados.audio).arrayBuffer();
+        await op("readwrite", (s) => s.put({ ...dados, audio: buf, tipo: dados.audio.type || "audio/webm" }, chave));
+        return true;
+      })().catch(() => false);
+      return pendente;
+    },
+    ficou: () => pendente,
+    async ler() {
+      try {
+        const g = (await op("readonly", (s) => s.get(chave))) || null;
+        if (g) pendente = Promise.resolve(true);   // já está guardado: a tela de falha diz isso
+        return g;
+      } catch (e) { return null; }
+    },
+    async apagar() { await pendente; pendente = Promise.resolve(false); try { await op("readwrite", (s) => s.delete(chave)); } catch (e) {} },
+  };
+})();
+const rodadaDe = (e) => (e && e.fase ? e.fase + ":" + (e.rodada || 0) : "");
 const notasDoMes = () => Rascunho.lista().filter((n) => indice(n.alvo) >= 0);
 const escrevendo = () => document.activeElement && document.activeElement.tagName === "TEXTAREA";
 const LAPIS = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
@@ -763,6 +807,9 @@ function terminar(fluxo) {
   fluxo.getTracks().forEach((t) => t.stop());
   ultimoAudio = new Blob(pedacos, { type: gravacao.mimeType || "audio/webm" });
   gravacao = null;
+  // o id de envio nasce aqui pra ir guardado junto do áudio: o reenvio depois de fechar a página usa o mesmo
+  envioId = novoEnvio();
+  Guardado.guardar({ audio: ultimoAudio, duracao, marcas, envio: envioId, rodada: rodadaDe(estado), gravado: Date.now() });
   $("gravador").classList.remove("gravando");
   document.body.classList.remove("gravando");
   $("rotulo").textContent = "Gravar áudio";
@@ -818,6 +865,8 @@ function formBase(etapa) {
   return form;
 }
 
+const novoEnvio = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+
 async function enviar() {
   $("fim-titulo").textContent = "Enviando...";
   $("fim-texto").textContent = "Só um instante, não feche esta página.";
@@ -825,7 +874,7 @@ async function enviar() {
   $("denovo").style.display = "none";
   const form = formBase();
   // envio: um id por pacote, o mesmo no "Tentar de novo". Toque duplo ou reenvio não vira dois pedidos no Worker.
-  envioId = envioId || (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+  envioId = envioId || novoEnvio();
   form.append("envio", envioId);
   form.append("duracao", String(Math.round(duracao * 10) / 10));
   form.append("marcas", JSON.stringify(marcas));
@@ -844,6 +893,7 @@ async function enviar() {
     r = { ok: false, status: 0, erro: e.message || String(e) };
   }
   if (r.ok) {
+    if (ultimoAudio) await Guardado.apagar();
     Rascunho.limpar();
     redesenharEscritas();
     $("avisoRasc").style.display = "none";
@@ -855,6 +905,7 @@ async function enviar() {
     return;
   }
   if (r.status === 409 && j.estado) {
+    if (ultimoAudio) await Guardado.apagar();   // era sobre o mês de antes: não fica oferecendo depois
     $("fim-titulo").textContent = "A página mudou";
     envioId = null;
     $("fim-texto").textContent = "Enquanto você " + (ultimoAudio ? "gravava" : "escrevia") + ", este mês mudou de etapa e " +
@@ -863,9 +914,12 @@ async function enviar() {
     $("denovo").onclick = () => { voltarDoFim(); modo = ""; aplicarEstado(j.estado, true); };
     return;
   }
+  const guardado = ultimoAudio ? await Guardado.ficou() : false;
   $("fim-titulo").textContent = "Não foi";
   $("fim-texto").textContent = (ultimoAudio ? "O áudio não chegou" : "O que você escreveu não chegou") + " (" + (r.erro || "código " + r.status) +
-    "). Confira a internet e tente de novo, " + (ultimoAudio ? "ele continua guardado" : "continua guardado") + " aqui.";
+    "). Confira a internet e tente de novo, " + (!ultimoAudio ? "continua guardado aqui."
+      : guardado ? "ele fica guardado neste celular. Se fechar a página, ele aparece de novo quando você abrir o link."
+      : "ele continua guardado aqui. Não feche esta página antes de ele ir.");
   $("tentar").style.display = "flex";
 }
 
@@ -1188,6 +1242,7 @@ function aplicarEstado(e, forcar) {
       if ($("lista").children.length) redesenharEscritas();
     }
   }
+  if (!olhouGuardado && e.fase) { olhouGuardado = true; olharGuardado(); }
   const assinatura = JSON.stringify([e.trocas || {}, e.antes || {}]);
   // escrevendo: deixa pra próxima busca, refazer os posts agora tiraria o teclado da pessoa
   if (assinatura !== assinaturaImagens && !escrevendo()) {
@@ -1199,6 +1254,49 @@ function aplicarEstado(e, forcar) {
   }
   mostrar(forcar);
   agendar();
+}
+
+// áudio que ficou no aparelho (23/12): olha uma vez, quando a página abre e já sabe em que pé está o mês
+let olhouGuardado = false;
+async function olharGuardado() {
+  const g = await Guardado.ler();
+  if (!g || gravacao || ultimoAudio) return;
+  const e = estado;
+  if (["sem", "preparando"].includes(e.fase)) return;   // link quebrado ou mês sem abrir: não mexe no que está guardado
+  const vale = ["william", "cliente"].includes(e.fase) && g.rodada === rodadaDe(e);
+  if (!vale) {
+    await Guardado.apagar();
+    // chegou e só a resposta se perdeu: a página já mostra "Ouvindo seu áudio", sem aviso
+    if (!["ouvindo", "processando"].includes(e.etapa) && e.fase !== "fechado") {
+      $("avisoRasc").textContent = "O áudio que você gravou em " + quando(g.gravado / 1000) +
+        " e não foi era da versão anterior dos posts e foi apagado. Se ainda quiser mudar algo, grave de novo.";
+      $("avisoRasc").style.display = "";
+    }
+    return;
+  }
+  modo = "guardado";
+  const c = caixaEtapa("<h2>Tem um áudio seu que não foi</h2><p>Você gravou em " + esc(quando(g.gravado / 1000)) +
+    " (" + mmss(g.duracao || 0) + ") e ele não chegou até nós. Ficou guardado neste celular: dá pra ouvir e mandar agora.</p>");
+  const ouvir = document.createElement("audio");
+  ouvir.controls = true;
+  ouvir.style.cssText = "width:100%;margin:6px 0 4px";
+  const blob = new Blob([g.audio], { type: g.tipo });
+  ouvir.src = URL.createObjectURL(blob);
+  c.appendChild(ouvir);
+  telas();
+  acoes(c, [["Mandar este áudio", "", () => {
+    ultimoAudio = blob; duracao = g.duracao || 0; marcas = g.marcas || []; envioId = g.envio;
+    modo = "";
+    telaEnviando();
+  }], ["Apagar e voltar pro mês", "secundario", async (b) => {
+    // pensando em quem toca sem querer: o primeiro toque só pergunta
+    if (!b.dataset.certeza) { b.dataset.certeza = "1"; b.textContent = "Toque de novo pra apagar o áudio"; return; }
+    b.disabled = true;
+    await Guardado.apagar();
+    modo = "";
+    mostrar(true);
+  }]]);
+  window.scrollTo(0, 0);
 }
 
 function agendar() {
