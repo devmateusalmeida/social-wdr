@@ -63,9 +63,10 @@ export default {
       if (pedido.method === "POST" && url.pathname === "/lido") return await marcarLido(pedido, env);
       if (pedido.method === "GET" && url.pathname === "/") return new Response("Caixa do bot de aprovação no ar.");
     } catch (e) {
-      // erro vira 500: o Telegram tenta entregar de novo, o robô tenta na próxima volta
+      // erro vira 500: o Telegram tenta entregar de novo, o robô tenta na próxima volta.
+      // Com CORS (23/12): sem ele a página só via "Load failed", igual a internet caindo, e não "código 500"
       console.log("erro: " + e);
-      return new Response("erro", { status: 500 });
+      return new Response("erro", { status: 500, headers: CORS });
     }
     return new Response("nada aqui", { status: 404 });
   },
