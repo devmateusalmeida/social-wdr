@@ -490,7 +490,9 @@
       "origem_aprovacao": "reel-pronto",
       "origem": "clientes/teste-aloe/reels-prontos/2026-12-30-reel-pronto-1000/capa.jpg",
       "origem_video": "clientes/teste-aloe/reels-prontos/2026-12-30-reel-pronto-1000/video.mp4",
-      "enviado_em": "2026-12-30T09:36:34.594234-03:00"
+      "enviado_em": "2026-12-30T09:36:34.594234-03:00",
+      "caixa": "18094933460534742",
+      "caixa_em": "2026-12-30T10:00:31.605077-03:00"
     }
   ]
 }
