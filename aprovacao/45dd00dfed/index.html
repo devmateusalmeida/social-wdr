@@ -1247,7 +1247,10 @@ function aplicarEstado(e, forcar) {
   // escrevendo: deixa pra próxima busca, refazer os posts agora tiraria o teclado da pessoa
   if (assinatura !== assinaturaImagens && !escrevendo()) {
     assinaturaImagens = assinatura;
-    posts = DADOS.posts.map((p) => ({ ...p, imagens: (e.trocas || {})[p.id] || p.imagens, antes: (e.antes || {})[p.id] || null }));
+    // 30/12: a legenda da versão nova vem junto com as imagens, senão a página já aberta seguia com a velha
+    const legendas = (e.trocas || {})._legendas || {};
+    posts = DADOS.posts.map((p) => ({ ...p, imagens: (e.trocas || {})[p.id] || p.imagens, antes: (e.antes || {})[p.id] || null,
+      legenda: p.id in legendas ? legendas[p.id] : p.legenda }));
     const aberto = $("visor").classList.contains("aberto") ? postAtual : null;
     montarPosts();
     if (aberto !== null && !gravacao) abrirVisor(aberto);
