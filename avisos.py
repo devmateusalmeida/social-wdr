@@ -12,13 +12,16 @@ Cada aviso tem um código (o que é e de onde) e um tipo:
   passageiro  falha de conexão: igual ao problema, mas só avisa se continuar
               8 min depois, pra não avisar soluço
 
-avisos.json guarda, por código, quando o robô viu e quando avisou (sem nome
-de ninguém: o repositório é público). Só grava quando algo muda.
+avisos.json guarda, por código, só o tipo, quando o robô viu e quando avisou.
+O texto do aviso vai só pro Telegram: o repositório é público (01/01/2027).
+Por isso o "resolvido" sai com a frase curta do RESUMOS. Só grava quando algo
+muda.
 
 A volta fica vermelha (e o GitHub manda e-mail) só quando sai aviso novo ou
 repetido, ou quando o Telegram recusou o aviso. Assim o e-mail é a reserva
 do Telegram, no mesmo ritmo, e não chega um a cada 5 min.
 """
+import hashlib
 import json
 import os
 from datetime import datetime, timedelta
@@ -34,9 +37,37 @@ GUARDAR_EVENTO = timedelta(days=7)  # evento igual dentro desse prazo não avisa
 LIMITE = 4000  # o Telegram aceita até 4096 letras por mensagem
 
 
+# O que dizer quando um problema some, pelo começo do código. {0} é o que vem depois da primeira barra (cliente,
+# horário). Só entram aqui os tipos "problema" e "passageiro": evento não tem "resolvido"
+RESUMOS = {
+    "telegram-ler": "Telegram: não consegui ler os cliques",
+    "telegram-erro": "Telegram: erro lendo os cliques",
+    "telegram-info": "Telegram: não consegui perguntar se a entrega na caixa está ok",
+    "entrega-desligada": "Telegram: a entrega na caixa está desligada",
+    "entrega-erro": "Telegram: não está conseguindo entregar na caixa",
+    "entrega-conferir": "Telegram: erro conferindo a entrega na caixa",
+    "clique-nao-gravado": "Telegram: um clique não foi gravado na fila",
+    "lembrete": "{0}: não consegui mandar o lembrete no grupo",
+    "prazo": "{0}: erro nos lembretes e no prazo de aprovação",
+    "segredo": "{0}: falta o segredo no robô",
+    "bm": "{0}: o token da Página (caminho da BM) não serviu",
+    "fila": "{0}: erro na fila",
+    "pages": "{0}: a arte não estava no ar",
+    "estado-gravar": "não consegui gravar o estado do robô",
+    "renovacao": "erro na renovação dos tokens",
+    "vence": "{0}: vencimento",
+}
+
+
+def resumo(codigo):
+    """Frase fixa do aviso, sem nada que veio de fora. Código sem frase aparece ele mesmo"""
+    tipo, _, resto = codigo.partition("|")
+    return RESUMOS[tipo].format(resto.replace("|", " ")) if tipo in RESUMOS else codigo
+
+
 def normalizar(a):
-    """Aviso antigo (só texto) vira evento, com o próprio texto de código"""
-    return a if isinstance(a, dict) else aprovacao.aviso(a[:120], a)
+    """Aviso antigo (só texto) vira evento. O código é uma marca do texto, que não pode ir pro avisos.json"""
+    return a if isinstance(a, dict) else aprovacao.aviso("texto|" + hashlib.sha256(a.encode()).hexdigest()[:12], a)
 
 
 def pessoas():
@@ -93,11 +124,12 @@ def cuidar(lista, agora, salvar_json):
     registro = json.loads(ARQUIVO.read_text(encoding="utf-8")) if ARQUIVO.exists() else {}
     abertos = registro.setdefault("abertos", {})
     antes = json.dumps(registro, sort_keys=True)
+    for r in abertos.values():
+        r.pop("texto", None)  # registro de antes de 01/01/2027
     novos, repetidos, resolvidos = [], [], []
 
     for codigo, a in atuais.items():
-        # o texto fica o da primeira vez: erro com detalhe diferente a cada volta não grava a cada volta
-        r = abertos.setdefault(codigo, {"tipo": a["tipo"], "visto": agora.isoformat(), "texto": a["texto"][:300]})
+        r = abertos.setdefault(codigo, {"tipo": a["tipo"], "visto": agora.isoformat()})
         avisado = r.get("avisado")
         if avisado:
             if a["tipo"] != "evento" and agora - datetime.fromisoformat(avisado) >= REPETIR:
@@ -118,7 +150,7 @@ def cuidar(lista, agora, salvar_json):
                 del abertos[codigo]
             continue
         if r.get("avisado"):
-            resolvidos.append(r["texto"])
+            resolvidos.append(resumo(codigo))
         del abertos[codigo]
 
     falhas = 0

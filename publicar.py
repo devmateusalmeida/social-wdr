@@ -603,12 +603,22 @@ def main():
     global INICIO_VOLTA
     INICIO_VOLTA = agora
 
-    avisos, tokens = robo_parado(agora), {}
-    # aprovações primeiro, pra um clique de 8h55 já valer na volta das 9h
+    avisos = robo_parado(agora)
+    # tokens antes de tudo (01/01/2027): problema na fila ou no Telegram não atrasa a renovação
     try:
-        avisos += aprovacao.ler_cliques(salvar, agora)
+        clientes = [arq.stem for arq in sorted((RAIZ / "fila").glob("*.json"))]
+        tokens = {cliente: os.environ.get(segredo(cliente)) for cliente in clientes}
+        avisos_tokens = cuidar_dos_tokens({c: t for c, t in tokens.items() if t}, agora)
+    except Exception as e:  # renovação quebrada nunca pode parar a publicação: o token de hoje segue valendo
+        avisos_tokens = [aviso("renovacao", f"Erro na renovação dos tokens ({type(e).__name__}: {e}). Os de hoje seguem "
+                                            "valendo até vencer", "problema")]
+    # aprovações antes da fila, pra um clique de 8h55 já valer na volta das 9h
+    do_telegram = []
+    try:
+        do_telegram = aprovacao.ler_cliques(salvar, agora)
     except Exception as e:  # problema no Telegram nunca pode parar o que já foi aprovado
-        avisos.append(aviso("telegram-erro", f"Telegram: erro lendo os cliques ({type(e).__name__}: {e})", "problema"))
+        do_telegram = [aviso("telegram-erro", f"Telegram: erro lendo os cliques ({type(e).__name__}: {e})", "problema")]
+    avisos += do_telegram
     try:
         avisos += aprovacao.conferir_entrega(agora)
     except Exception as e:
@@ -619,9 +629,6 @@ def main():
                             "Aviso de teste pedido no Run workflow. Se chegou aqui, os avisos estão funcionando."))
     for arq in sorted((RAIZ / "fila").glob("*.json")):
         cliente = arq.stem
-        token = os.environ.get(segredo(cliente))
-        if token:
-            tokens[cliente] = token  # antes de tudo: fila com problema não pode atrasar a renovação do token
         try:
             conta = abrir_conta(cliente)
         except ErroMeta as e:  # token da BM recusado (4xx) ou Meta fora do ar: só esse cliente fica nessa volta
@@ -641,9 +648,12 @@ def main():
                                                    f"resolver; os outros clientes seguem ({type(e).__name__}: {e})",
                                 "problema"))
 
-    avisos += cuidar_dos_tokens(tokens, agora)
+    avisos += avisos_tokens
     if avisos:
-        print("\nPRECISA DE ATENÇÃO:\n" + "\n".join(a["texto"] if isinstance(a, dict) else a for a in avisos))
+        # o que nasceu da leitura do Telegram pode ter nome e mensagem de gente: no registro público sai só o código
+        print("\nPRECISA DE ATENÇÃO:\n" + "\n".join(
+            a["codigo"] + " (texto no Telegram)" if any(a is t for t in do_telegram) else
+            a["texto"] if isinstance(a, dict) else a for a in avisos))
     if not central:
         vermelho = bool(avisos)
     else:

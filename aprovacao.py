@@ -45,6 +45,7 @@ a caixa no lugar do getUpdates. Sem "_caixa", volta ao jeito antigo (VPS).
 """
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -62,6 +63,11 @@ DEMONSTRACAO = 0  # versão do botão de post de demonstração (fora da fila); 
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
 
+# O registro da volta é público (GitHub Actions). Nada que alguém escreve no Telegram (nome, mensagem, dado de botão
+# antes de conferido) pode sair num print: vai só no aviso, que chega no privado de quem cuida (01/01/2027)
+HORARIO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", re.ASCII)
+
+
 class ErroTelegram(Exception):
     pass
 
@@ -74,7 +80,8 @@ def aviso(codigo, texto, tipo="evento"):
 
 def config(cliente):
     tudo = json.loads((RAIZ / "aprovacao.json").read_text(encoding="utf-8"))
-    if cliente not in tudo:
+    # "_caixa" e "_avisos" moram no mesmo arquivo e não são clientes
+    if cliente.startswith("_") or not isinstance(tudo.get(cliente), dict):
         raise ErroTelegram(f"{cliente} sem grupo de aprovação no aprovacao.json")
     return tudo[cliente]
 
@@ -301,6 +308,18 @@ def situacao_atual(itens, agora):
     return None
 
 
+CLIQUE_COM_ERRO = timedelta(hours=24)  # o clique que dá erro é tentado de novo a cada volta até esse prazo
+
+
+def clique_sem_conserto(codigo, agora):
+    """Clique que dá erro há mais de 24 h (a hora do primeiro erro fica no avisos.json): para de tentar"""
+    try:
+        abertos = json.loads((RAIZ / "avisos.json").read_text(encoding="utf-8"))["abertos"]
+        return agora - datetime.fromisoformat(abertos[codigo]["visto"]) > CLIQUE_COM_ERRO
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def ler_cliques(salvar, agora):
     """Roda no publicador, antes de publicar. salvar é o do publicar.py
     (grava um item no GitHub). Devolve avisos pra quem cuida do robô"""
@@ -319,7 +338,19 @@ def ler_cliques(salvar, agora):
         # número e tipo de cada novidade, pra achar clique perdido (número em sequência)
         print(f"Telegram: novidade {u['update_id']} "
               f"({'clique' if 'callback_query' in u else ', '.join(k for k in u if k != 'update_id')})")
-        if not tratar(u, salvar, agora, avisos):
+        try:
+            gravou = tratar(u, salvar, agora, avisos)
+        except Exception as e:  # uma novidade com problema não para a leitura das outras (01/01/2027)
+            codigo = f"clique-com-erro|{u['update_id']}"
+            print(f"Telegram: novidade {u['update_id']} deu erro ({type(e).__name__}), sigo com as outras")
+            # mensagem não muda post nenhum: fica lida. Clique pode ser uma aprovação de verdade: tenta de novo
+            if "callback_query" not in u or clique_sem_conserto(codigo, agora):
+                lidos.append(u["update_id"])
+            avisos.append(aviso(codigo, f"Telegram: uma novidade do grupo deu erro e foi pulada "
+                                        f"({type(e).__name__}: {e}). {de_onde_veio(u)} Se era um Aprovar ou Ajustar, "
+                                        f"tento de novo a cada volta por 24 h; conferir se o post está como a pessoa quis."))
+            continue
+        if not gravou:
             # não gravou: fica sem marcar como lido e a próxima volta tenta de novo
             avisos.append(aviso("clique-nao-gravado", "Telegram: um clique não foi gravado na fila. Tento de "
                                 "novo a cada volta (o clique fica guardado por 24 h)", "passageiro"))
@@ -334,6 +365,15 @@ def ler_cliques(salvar, agora):
         except ErroTelegram:
             pass  # a próxima volta lê de novo, e clique repetido não muda nada
     return avisos
+
+
+def de_onde_veio(u):
+    """Pro aviso de novidade com erro (vai só pro Telegram de quem cuida): quem, em que grupo e o dado do botão"""
+    clique = u.get("callback_query") or {}
+    msg = u.get("message") or clique.get("message") or {}
+    quem = (clique.get("from") or msg.get("from") or {}).get("first_name", "alguém")
+    botao = f", botão {str(clique.get('data'))[:60]}" if clique else ""
+    return f"Veio de {quem}, no grupo {(msg.get('chat') or {}).get('title', 'sem nome')}{botao}."
 
 
 def tratar(u, salvar, agora, avisos):
@@ -369,9 +409,11 @@ def tratar(u, salvar, agora, avisos):
             partes.append("1")  # mensagem de antes da versão no botão
         acao, cliente, horario, versao_botao = partes
         versao_botao = int(versao_botao)
+        if not HORARIO.fullmatch(horario):
+            raise ValueError("horário fora do formato")
         cfg = config(cliente)
     except (ValueError, ErroTelegram):
-        print(f"Telegram: clique com dado desconhecido ({clique.get('data')!r}), ignorado")
+        print("Telegram: clique com dado desconhecido, ignorado")
         responder()
         return True
     if msg.get("chat", {}).get("id") != cfg["grupo"] or acao not in ("a", "j"):
@@ -590,7 +632,7 @@ def anotar_ajuste(msg, pergunta, avisos):
     demo = "(Demonstração.)" in pergunta.get("text", "")
     quem = msg.get("from", {}).get("first_name", "Alguém")
     dia = pergunta.get("text", "").split(PERGUNTA_AJUSTE, 1)[-1].split("?", 1)[0].strip()
-    print(f"Telegram: ajuste de {cliente} ({dia}) escrito por {quem}{' (demonstração)' if demo else ''}")
+    print(f"Telegram: ajuste de {cliente} escrito no grupo{' (demonstração)' if demo else ''}")
     try:
         pedir("sendMessage", chat_id=grupo, reply_to_message_id=msg.get("message_id"),
               text="Anotado. O William refaz e a versão nova chega aqui pra aprovar."
@@ -618,7 +660,7 @@ def clique_do_plano(cliente, escolha, periodo, clique, msg, responder):
     if not nome:
         responder("Só quem está na lista de aprovadores pode clicar aqui.")
         return True
-    print(f"Telegram: plano {periodo} de {cliente}: {escolha} por {nome}, nada gravado")
+    print(f"Telegram: plano de {cliente}: {escolha}, nada gravado")
     responder("Recebido")
     if escolha == "tudo":
         situacao = (f"TUDO APROVADO por {nome}. Os posts saem sozinhos nos dias e horários do calendário. "

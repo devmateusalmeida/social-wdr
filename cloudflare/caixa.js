@@ -27,6 +27,7 @@
 
 const REPOSITORIO = "devmateusalmeida/social-wdr"; // trocar quando passar pra conta da WDR
 const GUARDAR_LIDAS = 24 * 3600; // segundos: o descobrir ainda vê o que o robô já leu
+const VISITAS = 30; // mensagens de quem não está cadastrado, só pro descobrir (01/01/2027)
 const AVISAR = [1874038076]; // quem recebe o áudio do mês no privado (ensaio: só o Mateus)
 const AUDIO_MAX = 20 * 1024 * 1024; // o Telegram só deixa o bot baixar até 20 MB
 const NOTA_MAX = 600; // texto escrito por post (28/11), o mesmo limite da página
@@ -85,6 +86,17 @@ async function doTelegram(pedido, env, ctx) {
   if (/^rf\|/.test(dadosClique)) return await cliqueRefacao(novidade.callback_query, env);
   if (/^c[xs]\|/.test(dadosClique)) return await cliqueCaixinha(novidade.callback_query, env);
   await preparar(env);
+  // mensagem de grupo ou pessoa que não está no aprovacao.json (01/01/2027): o robô não precisa dela, então não entra
+  // na fila dele. Fica à parte, só as últimas, pro telegram.py descobrir cadastrar grupo novo. Clique entra sempre:
+  // só existe em mensagem do próprio bot, e o robô confere o grupo e a pessoa.
+  if (!novidade.callback_query && !(await conhecido(novidade))) {
+    await env.BANCO.batch([
+      env.BANCO.prepare("INSERT OR IGNORE INTO visitas (id, recebido, dados) VALUES (?, ?, ?)")
+        .bind(novidade.update_id, agora(), JSON.stringify(novidade)),
+      env.BANCO.prepare("DELETE FROM visitas WHERE recebido < ? OR id NOT IN (SELECT id FROM visitas ORDER BY id DESC LIMIT ?)")
+        .bind(agora() - GUARDAR_LIDAS, VISITAS)]);
+    return new Response("ok");
+  }
   // a mesma novidade entregue duas vezes fica uma só (o número é a chave)
   await env.BANCO.prepare("INSERT OR IGNORE INTO caixa (id, recebido, dados) VALUES (?, ?, ?)")
     .bind(novidade.update_id, agora(), JSON.stringify(novidade)).run();
@@ -100,14 +112,37 @@ async function doTelegram(pedido, env, ctx) {
   });
 }
 
-// Robô e descobrir. ?tudo=1 traz também o que já foi lido nas últimas 24 h.
+// A conversa é de um grupo cadastrado, ou de alguém da lista no privado? Sem conseguir ler a lista, conta como
+// conhecido: a mensagem entra na fila do robô, como sempre foi, e nada se perde.
+async function conhecido(novidade) {
+  const chat = ((novidade.message || {}).chat || {}).id;
+  if (chat === undefined) return false;
+  try {
+    const r = await fetch(CONFIG, { cf: { cacheTtl: 60 } });
+    if (!r.ok) throw new Error("status " + r.status);
+    const lista = await r.json();
+    const ids = new Set((lista._avisos || []).map(String));
+    for (const c of Object.values(lista)) {
+      if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+      ids.add(String(c.grupo));
+      for (const n of Array.isArray(c.aprovadores) ? c.aprovadores : Object.keys(c.aprovadores || {})) ids.add(String(n));
+    }
+    return ids.has(String(chat));
+  } catch (e) {
+    console.log("não li o aprovacao.json pra conferir a conversa: " + e);
+    return true;
+  }
+}
+
+// Robô e descobrir. ?tudo=1 traz também o que já foi lido nas últimas 24 h e as visitas (quem não está cadastrado).
 async function abrirCaixa(pedido, env, url) {
   if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
   await preparar(env);
   const tudo = url.searchParams.get("tudo") === "1";
   const { results } = await env.BANCO.prepare(
     `SELECT dados FROM caixa ${tudo ? "" : "WHERE lido = 0"} ORDER BY id LIMIT 100`).all();
-  return Response.json(results.map((r) => JSON.parse(r.dados)));
+  const visitas = tudo ? (await env.BANCO.prepare("SELECT dados FROM visitas ORDER BY id").all()).results : [];
+  return Response.json([...results, ...visitas].map((r) => JSON.parse(r.dados)));
 }
 
 // O robô manda os números que gravou na fila: {"ids": [..]}
@@ -141,6 +176,8 @@ async function preparar(env) {
   // lido = 0: ainda não lido; senão, a hora em que o robô leu
   await env.BANCO.prepare("CREATE TABLE IF NOT EXISTS caixa (id INTEGER PRIMARY KEY, recebido INTEGER NOT NULL, " +
     "lido INTEGER NOT NULL DEFAULT 0, dados TEXT NOT NULL)").run();
+  await env.BANCO.prepare("CREATE TABLE IF NOT EXISTS visitas (id INTEGER PRIMARY KEY, recebido INTEGER NOT NULL, " +
+    "dados TEXT NOT NULL)").run();
 }
 
 function autorizado(pedido, env) {
@@ -331,12 +368,14 @@ async function receberConfirmacao(pedido, env) {
   return respostaPagina({ ok: true });
 }
 
-// Script do PC (depois o robô): áudios ainda não transcritos.
+// Script do PC (depois o robô): áudios ainda não transcritos. Um de cada cliente por vez (01/01/2027): quem manda
+// muitos não ocupa os 20 lugares dos outros. Dentro do mesmo cliente segue a ordem de chegada.
 async function listarAudios(pedido, env) {
   if (!autorizado(pedido, env)) return new Response("não", { status: 401 });
   await prepararAudios(env);
   const { results } = await env.BANCO.prepare(
-    "SELECT id, recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel, notas FROM audios WHERE lido = 0 ORDER BY id LIMIT 20").all();
+    "SELECT id, recebido, cliente, mes, duracao, marcas, arquivo, tipo, papel, notas FROM (SELECT *, " +
+    "ROW_NUMBER() OVER (PARTITION BY cliente ORDER BY id) AS vez FROM audios WHERE lido = 0) ORDER BY vez, id LIMIT 20").all();
   return Response.json(results.map((r) => ({ ...r, marcas: JSON.parse(r.marcas), notas: JSON.parse(r.notas || "[]") })));
 }
 
