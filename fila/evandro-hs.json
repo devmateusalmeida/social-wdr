@@ -614,14 +614,16 @@
       "quando": "2027-01-01T10:00:00-03:00",
       "imagem": "https://devmateusalmeida.github.io/social-wdr/imagens/evandro-hs/story-2027-01-01.jpg",
       "legenda": "",
-      "situacao": "publicando",
+      "situacao": "publicado",
       "tentativas": 0,
       "aprovado_por": "pedido de post extra",
       "aprovado_em": "2026-12-28T17:41:45.777050-03:00",
       "origem_aprovacao": "post-extra",
       "origem": "clientes/evandro-hs/lotes/_ano-novo/story-01-01.jpg",
       "enviado_em": "2026-12-28T17:41:45.777050-03:00",
-      "caixa": "18667670806033984"
+      "caixa": "18667670806033984",
+      "instagram_id": "18157266298523131",
+      "publicado_em": "2027-01-01T10:00:55.944199-03:00"
     }
   ]
 }
