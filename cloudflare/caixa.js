@@ -214,15 +214,34 @@ function respostaPagina(corpo, status = 200) {
 
 // papel "c" (cliente): HMAC de "cliente|mes", igual desde 18/11. Papel "w" (William, fluxo novo de 22/11):
 // HMAC de "cliente|mes|w", outra chave, então o link do cliente não serve pra revisão do William.
+// versao (02/01/2027): sobe no mes.py trocar-links e entra no fim do texto, então o link velho morre. Na 1 o texto é o
+// de sempre: nenhum link que já existia mudou.
+async function versaoDoLink(env, cliente, mes) {
+  const ler = () => env.BANCO.prepare("SELECT versao FROM meses WHERE cliente = ? AND mes = ?").bind(cliente, mes).first();
+  let r;
+  try { r = await ler(); } catch (e) { await prepararMeses(env); r = await ler(); }   // banco ainda sem a coluna
+  return (r && r.versao) || 1;
+}
+
 async function chaveDaPagina(env, cliente, mes, papel = "c") {
+  const versao = await versaoDoLink(env, cliente, mes);
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CHAVE_CAIXA),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const texto = cliente + "|" + mes + (papel === "w" ? "|w" : "");
+  const texto = cliente + "|" + mes + (papel === "w" ? "|w" : "") + (versao > 1 ? "|v" + versao : "");
   const assinatura = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(texto));
   return [...new Uint8Array(assinatura)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
 const papelDe = (v) => (String(v || "c") === "w" ? "w" : "c");
+
+// Tira <falas> e <caixinha> até não sobrar nenhuma (02/01/2027): numa passada só, uma dentro da outra deixava a de
+// fora inteira. Corta antes, pra texto gigante não prender o Worker.
+function semMarcas(t, maximo) {
+  let antes = null;
+  t = String(t || "").slice(0, maximo * 3);
+  while (t !== antes) { antes = t; t = t.replace(/<\s*\/?\s*(falas|caixinha)\s*\/?\s*>/gi, ""); }
+  return t.trim().slice(0, maximo);
+}
 
 const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
@@ -252,7 +271,7 @@ async function receberAudio(pedido, env) {
     if (!Array.isArray(notas) || notas.length > 60 || !notas.every((n) => n && /^\d{4}-\d{2}-\d{2}$/.test(String(n.post || ""))
       && typeof n.texto === "string")) return respostaPagina({ erro: "texto errado" }, 400);
     // o texto vai pro resumo do Claude dentro de <falas>: a tag não pode vir de fora
-    notas = notas.map((n) => ({ post: n.post, texto: n.texto.replace(/<\/?\s*falas\s*>/gi, "").trim().slice(0, NOTA_MAX) }))
+    notas = notas.map((n) => ({ post: n.post, texto: semMarcas(n.texto, NOTA_MAX) }))
       .filter((n) => n.texto);
   }
   // aba velha: texto escrito numa rodada que já passou era sobre outra versão dos posts
@@ -266,6 +285,7 @@ async function receberAudio(pedido, env) {
   let marcas;
   try { marcas = JSON.parse(String(form.get("marcas") || "[]")); } catch { marcas = null; }
   if (!Array.isArray(marcas) || marcas.length > 1000) return respostaPagina({ erro: "marcas erradas" }, 400);
+  for (const x of marcas) if (x && typeof x.nome === "string") x.nome = semMarcas(x.nome, 120);   // também vai pro resumo
   const duracao = temAudio ? Number(form.get("duracao")) || 0 : 0;
 
   // linha do tempo legível pra mensagem
@@ -521,7 +541,7 @@ async function cliqueDoMes(clique, env) {
 // Etapas: gravar, ouvindo (áudio chegou), pergunta (fala vaga), processando (respondeu a pergunta, o PC
 // decide), lista (Entendi assim), ajustando (Mateus refazendo), versoes (Ajustes prontos), fechado.
 const CAMPOS_MES = ["fase", "etapa", "rodada", "ajustes", "vagos", "frase", "outros", "trocas", "antes", "anterior",
-  "nome", "mes_nome", "william", "whatsapp", "link_william", "fechado_em", "total", "link_cliente"];
+  "nome", "mes_nome", "william", "whatsapp", "link_william", "fechado_em", "total", "link_cliente", "versao"];
 const JSON_MES = { ajustes: "[]", vagos: "[]", trocas: "{}", antes: "{}", anterior: "{}" };
 const FASES = ["william", "cliente", "fechado"];
 const ETAPAS_MES = ["gravar", "ouvindo", "pergunta", "processando", "lista", "ajustando", "versoes", "fechado"];
@@ -536,6 +556,8 @@ async function prepararMeses(env) {
     "fechado_em INTEGER, total INTEGER, atualizado INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (cliente, mes))").run();
   // link_cliente (28/11): a caixinha mostra "Dezembro espera tua aprovação" com o botão pro link do mês
   try { await env.BANCO.prepare("ALTER TABLE meses ADD COLUMN link_cliente TEXT").run(); } catch (e) { /* já existe */ }
+  // versao (02/01/2027): a dos links do mês, ver chaveDaPagina
+  try { await env.BANCO.prepare("ALTER TABLE meses ADD COLUMN versao INTEGER NOT NULL DEFAULT 1").run(); } catch (e) { /* já existe */ }
 }
 
 async function lerMes(env, cliente, mes) {
@@ -609,6 +631,7 @@ async function gravarEstado(pedido, env) {
   const c = await pedido.json();
   if (!validoMes(c.cliente || "", c.mes || "")) return new Response("pedido errado", { status: 400 });
   if ((c.fase && !FASES.includes(c.fase)) || (c.etapa && !ETAPAS_MES.includes(c.etapa))) return new Response("fase ou etapa errada", { status: 400 });
+  if ("versao" in c && !(Number.isInteger(c.versao) && c.versao >= 1)) return new Response("versão errada", { status: 400 });
   if (c.apagar) {
     await prepararMeses(env);
     await env.BANCO.prepare("DELETE FROM meses WHERE cliente = ? AND mes = ?").bind(c.cliente, c.mes).run();
@@ -874,8 +897,8 @@ async function receberCaixinha(pedido, env) {
   if (ja) return respostaPagina({ ok: true, ja: true, id: ja.id });
   const prazo = String(form.get("prazo") || "");
   if (!CX_PRAZOS.includes(prazo)) return respostaPagina({ erro: "sem prazo" }, 400);
-  const texto = String(form.get("texto") || "").replace(/<\/?\s*(falas|caixinha)\s*>/gi, "").trim().slice(0, CX_TEXTO_MAX);
-  const nomeQuem = String(form.get("quem") || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const texto = semMarcas(form.get("texto"), CX_TEXTO_MAX);
+  const nomeQuem = semMarcas(String(form.get("quem") || "").slice(0, 400).replace(/\s+/g, " "), 40);
   const sugestao = String(form.get("sugestao") || "").replace(/[^\p{L}\p{N} ,.-]/gu, "").slice(0, 40);
   const respostaDe = Number(form.get("resposta_de")) || null;
   const audio = form.get("audio");
